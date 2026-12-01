@@ -2,20 +2,22 @@ package fr.dreamin.dreamapi.core.gui.service;
 
 import fr.dreamin.dreamapi.api.gui.event.GuiWindowCloseEvent;
 import fr.dreamin.dreamapi.api.gui.event.GuiWindowOpenEvent;
-import fr.dreamin.dreamapi.api.gui.service.GuiService;
+import fr.dreamin.dreamapi.api.gui.model.GuiInterface;
 import fr.dreamin.dreamapi.api.gui.model.GuiSession;
+import fr.dreamin.dreamapi.api.gui.service.GuiService;
 import fr.dreamin.dreamapi.api.item.model.ItemAction;
 import fr.dreamin.dreamapi.api.item.model.ItemContext;
 import fr.dreamin.dreamapi.api.item.service.ItemRegistryService;
 import fr.dreamin.dreamapi.api.services.DreamAutoService;
-import fr.dreamin.dreamapi.api.gui.model.GuiInterface;
 import lombok.RequiredArgsConstructor;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.inventory.InventoryCloseEvent.Reason;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryCloseEvent.Reason;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -25,11 +27,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Default runtime implementation of the GUI service.
+ * Default runtime implementation of the GUI service with bounded history and thread-safe session tracking.
  */
 @RequiredArgsConstructor
 @DreamAutoService(GuiService.class)
 public final class GuiServiceImpl implements GuiService, Listener {
+
+  public static final int MAX_HISTORY_SIZE = 20;
 
   private final Map<UUID, GuiSession> currentSessions = new ConcurrentHashMap<>();
   private final Map<UUID, Deque<GuiSession>> history = new ConcurrentHashMap<>();
@@ -44,18 +48,24 @@ public final class GuiServiceImpl implements GuiService, Listener {
       gui
     );
     this.currentSessions.put(player.getUniqueId(), session);
-    this.history.computeIfAbsent(player.getUniqueId(), _ -> new ArrayDeque<>()).addFirst(session);
+
+    final var deque = this.history.computeIfAbsent(player.getUniqueId(), _ -> new ArrayDeque<>(MAX_HISTORY_SIZE));
+    synchronized (deque) {
+      deque.addFirst(session);
+      while (deque.size() > MAX_HISTORY_SIZE)
+        deque.removeLast();
+    }
   }
 
   @Override
-  public void recordClose(@NotNull Player player, @NotNull GuiInterface gui, Reason reason) {
-    final var session = currentSessions.remove(player.getUniqueId());
+  public void recordClose(@NotNull Player player, @NotNull GuiInterface gui, @Nullable Reason reason) {
+    final var session = this.currentSessions.remove(player.getUniqueId());
     if (session != null)
       session.close(reason);
   }
 
   @Override
-  public GuiSession getCurrentSession(@NotNull UUID playerId) {
+  public @Nullable GuiSession getCurrentSession(@NotNull UUID playerId) {
     return this.currentSessions.get(playerId);
   }
 
@@ -63,23 +73,37 @@ public final class GuiServiceImpl implements GuiService, Listener {
   public @NotNull List<GuiSession> getHistory(@NotNull UUID playerId) {
     final var deque = this.history.get(playerId);
     if (deque == null) return List.of();
-    return List.copyOf(deque);
+    synchronized (deque) {
+      return List.copyOf(deque);
+    }
   }
 
   @Override
-  public GuiInterface getPreviousGui(@NotNull UUID playerId) {
+  public @Nullable GuiInterface getPreviousGui(@NotNull UUID playerId) {
     final var deque = this.history.get(playerId);
-    if (deque == null || deque.size() < 2) return null;
+    if (deque == null) return null;
+    synchronized (deque) {
+      if (deque.size() < 2) return null;
 
-    final var iterator = deque.iterator();
-    iterator.next(); // current gui session
-    return iterator.next().getGui();
+      final var iterator = deque.iterator();
+      iterator.next(); // current gui session
+      return iterator.next().getGui();
+    }
   }
 
   @Override
   public void clear(@NotNull UUID playerId) {
     this.currentSessions.remove(playerId);
-    this.history.remove(playerId);
+    final var deque = this.history.remove(playerId);
+    if (deque != null)
+      synchronized (deque) {
+        deque.clear();
+      }
+  }
+
+  @EventHandler
+  public void onPlayerQuit(final @NotNull PlayerQuitEvent event) {
+    clear(event.getPlayer().getUniqueId());
   }
 
   @EventHandler

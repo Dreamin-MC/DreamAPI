@@ -55,7 +55,7 @@ public final class EntityMovementTask extends AbstractNavigateTask {
                             final boolean safeMode, final @NotNull Set<Material> allowedMaterials,
                             final @NotNull Set<Material> ignoredMaterials,
                             final double speed) {
-    super(targetLocation, new AStartPathFinder(safeMode, allowedMaterials, ignoredMaterials));
+    super(targetLocation, new AStarPathFinder(safeMode, allowedMaterials, ignoredMaterials));
     this.entity = entity;
     this.speed = speed;
   }
@@ -127,7 +127,7 @@ public final class EntityMovementTask extends AbstractNavigateTask {
 
     final var newLoc = new Location(
       entityLoc.getWorld(), newX, newY, newZ,
-      AStartPathFinder.getYaw(entityLoc, waypointCenter), 0f
+      AStarPathFinder.getYaw(entityLoc, waypointCenter), 0f
     );
 
     this.entity.teleport(newLoc);

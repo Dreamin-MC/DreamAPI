@@ -17,7 +17,7 @@ public class ItemRegistryCmd {
     if (!(sender instanceof Player player)) return;
 
     try {
-      final var guiClass = Class.forName("fr.dreamin.dreamapi.core.item.ui.ItemRegistryGUI");
+      final var guiClass = Class.forName("fr.dreamin.dreamapi.core.gui.item.ItemRegistryGUI");
       final var gui = guiClass.getDeclaredConstructor().newInstance();
       guiClass.getMethod("open", Player.class).invoke(gui, player);
     } catch (Throwable t) {

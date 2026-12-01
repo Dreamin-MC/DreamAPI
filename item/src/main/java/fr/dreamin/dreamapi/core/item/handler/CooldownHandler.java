@@ -10,15 +10,16 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 @RequiredArgsConstructor
 public final class CooldownHandler implements ItemHandler {
 
   private final @NotNull Duration cooldown;
-  private final HashMap<UUID, Instant> lastUse = new HashMap<>();
+  private final Map<UUID, Instant> lastUse = new ConcurrentHashMap<>();
   private final @Nullable Consumer<ItemContext> callback;
 
   private Component noCooldownMessage;
@@ -37,9 +38,18 @@ public final class CooldownHandler implements ItemHandler {
   public boolean handle(@NotNull ItemContext ctx) {
     final var player = ctx.player();
     final var now = Instant.now();
-    final var last = this.lastUse.get(player.getUniqueId());
+    final var playerId = player.getUniqueId();
+    final var onCooldown = new boolean[1];
 
-    if (last != null && Duration.between(last, now).compareTo(this.cooldown) < 0) {
+    this.lastUse.compute(playerId, (id, last) -> {
+      if (last != null && Duration.between(last, now).compareTo(this.cooldown) < 0) {
+        onCooldown[0] = true;
+        return last;
+      }
+      return now;
+    });
+
+    if (onCooldown[0]) {
       if (ctx.event() instanceof Cancellable cancellable)
         cancellable.setCancelled(true);
       if (this.noCooldownMessage != null)
@@ -50,8 +60,7 @@ public final class CooldownHandler implements ItemHandler {
     if (this.callback != null)
       this.callback.accept(ctx);
 
-    this.lastUse.put(player.getUniqueId(), now);
-    player.setCooldown(ctx.item(), (int) cooldown.toMillis() / 50);
+    player.setCooldown(ctx.item(), (int) (cooldown.toMillis() / 50));
     return false;
   }
 }

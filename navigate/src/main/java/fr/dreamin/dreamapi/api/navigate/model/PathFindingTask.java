@@ -64,7 +64,7 @@ public final class PathFindingTask extends AbstractNavigateTask {
   public PathFindingTask(final @NotNull Player player, final @NotNull Location targetLocation,
                          final boolean safeMode, final @NotNull Set<Material> allowedMaterials,
                          final @NotNull Set<Material> ignoredMaterials, final double recalcMinDistance, final double displayRadius) {
-    super(targetLocation, new AStartPathFinder(safeMode, allowedMaterials, ignoredMaterials));
+    super(targetLocation, new AStarPathFinder(safeMode, allowedMaterials, ignoredMaterials));
     this.player = player;
     this.lastCalcLocation = player.getLocation().clone();
     this.recalcMinDistance = recalcMinDistance;
@@ -82,7 +82,7 @@ public final class PathFindingTask extends AbstractNavigateTask {
                          final boolean safeMode, final @NotNull Set<Material> allowedMaterials,
                          final @NotNull Set<Material> ignoredMaterials,
                          final double recalcMinDistance, final double displayRadius, final @NotNull Particle.DustOptions dustOptions) {
-    super(targetLocation, new AStartPathFinder(safeMode, allowedMaterials, ignoredMaterials));
+    super(targetLocation, new AStarPathFinder(safeMode, allowedMaterials, ignoredMaterials));
     this.player = player;
     this.lastCalcLocation = player.getLocation().clone();
     this.recalcMinDistance = recalcMinDistance;
@@ -96,7 +96,7 @@ public final class PathFindingTask extends AbstractNavigateTask {
                          final boolean safeMod, final @NotNull Set<Material> allowedMaterials,
                          final @NotNull Set<Material> ignoredMaterials,
                          final double recalcMinDistance, final double displayRadius, final @NotNull Particle particle) {
-    super(targetLocation, new AStartPathFinder(safeMod, allowedMaterials, ignoredMaterials));
+    super(targetLocation, new AStarPathFinder(safeMod, allowedMaterials, ignoredMaterials));
     this.player = player;
     this.lastCalcLocation = player.getLocation().clone();
     this.recalcMinDistance = recalcMinDistance;
@@ -114,7 +114,7 @@ public final class PathFindingTask extends AbstractNavigateTask {
                          final boolean safeMode, final @NotNull Set<Material> allowedMaterials,
                          final @NotNull Set<Material> ignoredMaterials,
                          final double recalcMinDistance, final double displayRadius, final @NotNull Consumer<List<Location>> onRecalc) {
-    super(targetLocation, new AStartPathFinder(safeMode, allowedMaterials, ignoredMaterials));
+    super(targetLocation, new AStarPathFinder(safeMode, allowedMaterials, ignoredMaterials));
     this.player = player;
     this.lastCalcLocation = player.getLocation().clone();
     this.recalcMinDistance = recalcMinDistance;

@@ -6,29 +6,53 @@ import fr.dreamin.dreamapi.api.DreamAPI;
 import fr.dreamin.dreamapi.api.animation.model.CameraKeyFrame;
 import fr.dreamin.dreamapi.api.animation.model.KeyFrame;
 import fr.dreamin.dreamapi.api.animation.service.AnimationService;
+import fr.dreamin.dreamapi.api.annotations.Inject;
 import fr.dreamin.dreamapi.api.config.Configurations;
 import fr.dreamin.dreamapi.api.services.DreamAutoService;
 import fr.dreamin.dreamapi.api.services.DreamService;
+import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
+@Inject
 @DreamAutoService(AnimationService.class)
-public final class AnimationServiceImpl implements DreamService, AnimationService {
+public final class AnimationServiceImpl implements DreamService, AnimationService, Listener {
 
-  private final @NotNull Map<IAnimationProperty, BukkitRunnable> runningRunnables = new HashMap<>();
+  private final @Nullable Plugin plugin;
 
-	private final @NotNull Map<UUID, ItemStack[]> inventory = new HashMap<>();
-	private final @NotNull Map<UUID, Location> lastLocation = new HashMap<>();
-	private final @NotNull Map<UUID, Boolean> cancelMove = new HashMap<>();
-	private final @NotNull Map<UUID, GameMode> lastGameMode = new HashMap<>();
+  private final @NotNull Map<IAnimationProperty, BukkitRunnable> runningRunnables = new ConcurrentHashMap<>();
+
+	private final @NotNull Map<UUID, ItemStack[]> inventory = new ConcurrentHashMap<>();
+	private final @NotNull Map<UUID, Location> lastLocation = new ConcurrentHashMap<>();
+	private final @NotNull Map<UUID, Boolean> cancelMove = new ConcurrentHashMap<>();
+	private final @NotNull Map<UUID, GameMode> lastGameMode = new ConcurrentHashMap<>();
+
+  @Inject
+  public AnimationServiceImpl(final @Nullable Plugin plugin) {
+    this.plugin = plugin;
+    if (plugin != null)
+      try {
+        Bukkit.getPluginManager().registerEvents(this, plugin);
+      } catch (final Exception | LinkageError ignored) {}
+  }
+
+  public AnimationServiceImpl() {
+    this(DreamAPI.isInitialized() ? DreamAPI.getAPI().plugin() : null);
+  }
 
   @Override
   public void onClose() {
@@ -37,6 +61,11 @@ public final class AnimationServiceImpl implements DreamService, AnimationServic
 
 		for (final var runnable : runnables)
 			runnable.cancel();
+
+		this.cancelMove.clear();
+		this.inventory.clear();
+		this.lastLocation.clear();
+		this.lastGameMode.clear();
   }
 
   @Override
@@ -56,7 +85,7 @@ public final class AnimationServiceImpl implements DreamService, AnimationServic
 						final var node = root.get(i);
 						keyFrames.add(deserializeKeyFrame(node));
 					} catch (final Exception e) {
-						DreamAPI.getAPI().getLogger().warning("Failed to parse keyframe at index " + i + ": " + e.getMessage());
+						logWarning("Failed to parse keyframe at index " + i + ": " + e.getMessage());
 						throw e;
 					}
 				}
@@ -68,7 +97,7 @@ public final class AnimationServiceImpl implements DreamService, AnimationServic
 			// Log the problematic JSON for debugging
 			final var preview = script.substring(0, Math.min(200, script.length()));
 			final var errorMsg = "Unable to parse animation keyframes\nJSON Preview: " + preview + (script.length() > 200 ? "..." : "");
-			DreamAPI.getAPI().getLogger().warning(errorMsg);
+			logWarning(errorMsg);
 			throw new IllegalArgumentException(exception.getMessage(), exception);
 		}
   }
@@ -83,7 +112,7 @@ public final class AnimationServiceImpl implements DreamService, AnimationServic
 					applyCamFrame(cameraKeyFrame, players);
 
 			} catch (final RuntimeException exception) {
-				DreamAPI.getAPI().getLogger().warning("Failed to apply animation keyframe " + keyFrame.getClass().getSimpleName() + ": " + exception.getMessage());
+				logWarning("Failed to apply animation keyframe " + keyFrame.getClass().getSimpleName() + ": " + exception.getMessage());
 			}
 		}
   }
@@ -123,7 +152,7 @@ public final class AnimationServiceImpl implements DreamService, AnimationServic
 			return Configurations.MAPPER.treeToValue(node, KeyFrame.class);
 		} catch (final Exception e) {
 			final var msg = "Failed to deserialize keyframe of type '" + typeName + "'";
-			DreamAPI.getAPI().getLogger().warning(msg + ": " + e.getMessage());
+			logWarning(msg + ": " + e.getMessage());
 			throw new IllegalArgumentException(msg + ": " + e.getMessage(), e);
 		}
   }
@@ -137,7 +166,7 @@ public final class AnimationServiceImpl implements DreamService, AnimationServic
 				this.cancelMove.put(uuid, true);
 
 			if (keyFrame.hasTags(CameraKeyFrame.CameraTag.RESTORE_MOVE))
-				this.cancelMove.put(uuid, false);
+				this.cancelMove.remove(uuid);
 
 			if (keyFrame.hasTags(CameraKeyFrame.CameraTag.SAVE_LOCATION))
 				this.lastLocation.put(uuid, player.getLocation());
@@ -178,8 +207,25 @@ public final class AnimationServiceImpl implements DreamService, AnimationServic
 	private void onMove(final @NotNull PlayerMoveEvent event) {
 		final var uuid = event.getPlayer().getUniqueId();
 
-		if (this.cancelMove.containsKey(uuid))
-			event.setCancelled(true);
+		if (Boolean.TRUE.equals(this.cancelMove.get(uuid)))
+			if (event.hasChangedPosition())
+				event.setCancelled(true);
+	}
+
+	@EventHandler(priority = EventPriority.MONITOR)
+	private void onPlayerQuit(final @NotNull PlayerQuitEvent event) {
+		final var uuid = event.getPlayer().getUniqueId();
+		this.cancelMove.remove(uuid);
+		this.lastLocation.remove(uuid);
+		this.lastGameMode.remove(uuid);
+		this.inventory.remove(uuid);
+	}
+
+	private void logWarning(final @NotNull String message) {
+		if (this.plugin != null)
+			this.plugin.getLogger().warning(message);
+		else if (DreamAPI.isInitialized())
+			DreamAPI.getAPI().getLogger().warning(message);
 	}
 
 }

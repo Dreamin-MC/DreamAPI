@@ -7,6 +7,7 @@ import fr.dreamin.dreamapi.api.DreamAPI;
 import fr.dreamin.dreamapi.api.cmd.DreamCmd;
 import fr.dreamin.dreamapi.api.gui.model.GuiInterface;
 import fr.dreamin.dreamapi.api.gui.service.GuiService;
+import fr.dreamin.dreamapi.core.gui.adapter.GuiItemAdapter;
 import fr.dreamin.dreamapi.core.gui.item.GuiItems;
 import fr.dreamin.dreamapi.core.gui.visualizer.InventoryVisualizerHelper;
 import fr.dreamin.dreamapi.core.item.builder.ItemBuilder;
@@ -35,10 +36,9 @@ public final class GUICmd {
 
     final Function<ItemStack, ItemProvider> visualizer = stack -> {
       if (stack == null) return null;
-      return new ItemBuilder(stack.clone())
+      return GuiItemAdapter.toGuiItem(new ItemBuilder(stack.clone())
         .setName(Component.text("Cursor visualized"))
-        .setEnchantGlint(true)
-        .toGuiItem();
+        .setEnchantGlint(true));
     };
 
     final var inventory = createDemoVirtualInventory();
@@ -81,9 +81,8 @@ public final class GUICmd {
 
     final Function<ItemStack, ItemProvider> visualizer = stack -> {
       if (stack == null) return null;
-      return new ItemBuilder(stack.clone())
-        .setName(Component.text("Inventory visualized"))
-        .toGuiItem();
+      return GuiItemAdapter.toGuiItem(new ItemBuilder(stack.clone())
+        .setName(Component.text("Inventory visualized")));
     };
 
     final var inventory = createDemoVirtualInventory();
@@ -201,10 +200,9 @@ public final class GUICmd {
           ". . . . . . . . ."
         )
         .addIngredient('I', Item.builder()
-          .setItemProvider(new ItemBuilder(Material.BOOK)
+          .setItemProvider(GuiItemAdapter.toGuiItem(new ItemBuilder(Material.BOOK)
             .setName(Component.text(title))
-            .setLore(Component.text(subtitle))
-            .toGuiItem())
+            .setLore(Component.text(subtitle))))
           .addClickHandler((clickedItem, click) -> click.player().sendMessage(Component.text("Demo item clicked (" + clickedItem.getClass().getSimpleName() + ")")))
           .build())
         .build();
@@ -244,14 +242,13 @@ public final class GUICmd {
           ". . . . . . . . ."
         )
         .addIngredient('I', Item.builder()
-          .setItemProvider(new ItemBuilder(Material.BOOK)
+          .setItemProvider(GuiItemAdapter.toGuiItem(new ItemBuilder(Material.BOOK)
             .setName(Component.text(title))
-            .setLore(Component.text(subtitle))
-            .toGuiItem())
+            .setLore(Component.text(subtitle))))
           .build())
         .build();
 
-      gui.setInventory('V', this.inventory, new ItemBuilder(Material.GRAY_STAINED_GLASS_PANE).setHideToolType(true).toGuiItem());
+      gui.setInventory('V', this.inventory, GuiItemAdapter.toGuiItem(new ItemBuilder(Material.GRAY_STAINED_GLASS_PANE).setHideToolType(true)));
       return gui;
     }
   }
@@ -281,18 +278,16 @@ public final class GUICmd {
           ". . . . . . . . ."
         )
         .addIngredient('N', Item.builder()
-          .setItemProvider(new ItemBuilder(Material.EMERALD)
-            .setName(Component.text("Open child GUI"))
-            .toGuiItem())
+          .setItemProvider(GuiItemAdapter.toGuiItem(new ItemBuilder(Material.EMERALD)
+            .setName(Component.text("Open child GUI"))))
           .addClickHandler((item, click) -> {
             sendGuiServiceState(click.player(), "root-before-child");
             new BackServiceChildGUI(playerId).open(click.player());
           })
           .build())
         .addIngredient('S', Item.builder()
-          .setItemProvider(new ItemBuilder(Material.BOOK)
-            .setName(Component.text("Show GuiService state"))
-            .toGuiItem())
+          .setItemProvider(GuiItemAdapter.toGuiItem(new ItemBuilder(Material.BOOK)
+            .setName(Component.text("Show GuiService state"))))
           .addClickHandler((item, click) -> sendGuiServiceState(click.player(), "root-state"))
           .build())
         .build();
@@ -325,9 +320,8 @@ public final class GUICmd {
         )
         .addIngredient('B', GuiItems.BACK(playerId, Material.OAK_DOOR, null, true).build())
         .addIngredient('S', Item.builder()
-          .setItemProvider(new ItemBuilder(Material.BOOK)
-            .setName(Component.text("Show GuiService state"))
-            .toGuiItem())
+          .setItemProvider(GuiItemAdapter.toGuiItem(new ItemBuilder(Material.BOOK)
+            .setName(Component.text("Show GuiService state"))))
           .addClickHandler((item, click) -> sendGuiServiceState(click.player(), "child-state"))
           .build())
         .build();

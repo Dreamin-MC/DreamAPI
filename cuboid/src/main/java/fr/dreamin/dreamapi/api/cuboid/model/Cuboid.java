@@ -1,7 +1,6 @@
 package fr.dreamin.dreamapi.api.cuboid.model;
 
 import fr.dreamin.dreamapi.api.DreamAPI;
-import fr.dreamin.dreamapi.api.cuboid.service.CuboidService;
 import lombok.Getter;
 import lombok.Setter;
 import org.bukkit.*;
@@ -15,6 +14,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Represents a cuboid area defined by two corner locations in a Minecraft world.
@@ -30,9 +30,11 @@ public class Cuboid {
   public Cuboid(Location locA, Location locB) {
     this.locA = locA;
     this.locB = locB;
+  }
 
-    final var cuboidService = DreamAPI.getAPI().getService(CuboidService.class);
-    if (cuboidService.isAutoRegister()) cuboidService.register(this);
+  @FunctionalInterface
+  public interface BlockCoordinateConsumer {
+    void accept(int x, int y, int z);
   }
 
   // ###############################################################
@@ -65,6 +67,34 @@ public class Cuboid {
       new Location(locA.getWorld(), (locA.getX() + locB.getX()) / 2, Math.min(locA.getY(), locB.getY()) + 1, (locA.getZ() + locB.getZ()) / 2);
   }
 
+  public int getVolume() {
+    if (locA == null || locB == null) return 0;
+    return (Math.abs(locA.getBlockX() - locB.getBlockX()) + 1)
+      * (Math.abs(locA.getBlockY() - locB.getBlockY()) + 1)
+      * (Math.abs(locA.getBlockZ() - locB.getBlockZ()) + 1);
+  }
+
+  public void forEachCoordinate(final @NotNull BlockCoordinateConsumer consumer) {
+    if (locA == null || locB == null) return;
+    final var minX = Math.min(locA.getBlockX(), locB.getBlockX());
+    final var maxX = Math.max(locA.getBlockX(), locB.getBlockX());
+    final var minY = Math.min(locA.getBlockY(), locB.getBlockY());
+    final var maxY = Math.max(locA.getBlockY(), locB.getBlockY());
+    final var minZ = Math.min(locA.getBlockZ(), locB.getBlockZ());
+    final var maxZ = Math.max(locA.getBlockZ(), locB.getBlockZ());
+
+    for (var x = minX; x <= maxX; x++)
+      for (var y = minY; y <= maxY; y++)
+        for (var z = minZ; z <= maxZ; z++)
+          consumer.accept(x, y, z);
+  }
+
+  public void forEachBlock(final @NotNull Consumer<Block> consumer) {
+    if (locA == null || locB == null || !locA.getWorld().equals(locB.getWorld())) return;
+    final var world = locA.getWorld();
+    forEachCoordinate((x, y, z) -> consumer.accept(world.getBlockAt(x, y, z)));
+  }
+
   /**
    * Retrieves all blocks in the cuboid area.
    * @return List of Blocks in the cuboid
@@ -73,26 +103,9 @@ public class Cuboid {
    * @since 1.0.0
    */
   public List<Block> getBlocks() {
-    final var rs = new ArrayList<Block>();
-
-    if (locA == null || locB == null || !locA.getWorld().equals(locB.getWorld())) return rs;
-
-    final var world = locA.getWorld();
-
-    final var minX = Math.min(locA.getBlockX(), locB.getBlockX());
-    final var maxX = Math.max(locA.getBlockX(), locB.getBlockX());
-    final var minY = Math.min(locA.getBlockY(), locB.getBlockY());
-    final var maxY = Math.max(locA.getBlockY(), locB.getBlockY());
-    final var minZ = Math.min(locA.getBlockZ(), locB.getBlockZ());
-    final var maxZ = Math.max(locA.getBlockZ(), locB.getBlockZ());
-
-    for (int x = minX; x <= maxX; x++) {
-      for (int y = minY; y <= maxY; y++) {
-        for (int z = minZ; z <= maxZ; z++)
-          rs.add(world.getBlockAt(x, y, z));
-      }
-    }
-
+    final var volume = getVolume();
+    final var rs = new ArrayList<Block>(Math.min(volume, 65_536));
+    forEachBlock(rs::add);
     return rs;
   }
 

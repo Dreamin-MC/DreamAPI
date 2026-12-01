@@ -221,39 +221,36 @@ public final class ParticleChainMorph extends TickTask<ParticleChainMorph> {
         }
       }
 
-      for (int i = 0; i < pointsToDraw; i++) {
-        final var offset = currentFrame.get(i);
-        final var particleLocation = baseLocation.clone().add(offset);
-
-        if (particle == Particle.DUST && options.color() != null) {
-          Particle.DustOptions dustOptions = new Particle.DustOptions(
+      final var isDust = particle == Particle.DUST && options.color() != null;
+      final var dustOptions = isDust
+        ? new Particle.DustOptions(
             Color.fromRGB(
               options.color().getRed(),
               options.color().getGreen(),
               options.color().getBlue()
             ),
             options.size()
-          );
-          baseLocation.getWorld().spawnParticle(
-            particle,
-            particleLocation,
-            options.count(),
-            options.offset().getX(),
-            options.offset().getY(),
-            options.offset().getZ(),
-            0,
-            dustOptions
-          );
-        } else
-          baseLocation.getWorld().spawnParticle(
-            particle,
-            particleLocation,
-            options.count(),
-            options.offset().getX(),
-            options.offset().getY(),
-            options.offset().getZ(),
-            0
-          );
+          )
+        : null;
+      final var world = baseLocation.getWorld();
+      final var bx = baseLocation.getX();
+      final var by = baseLocation.getY();
+      final var bz = baseLocation.getZ();
+      final var count = options.count();
+      final var offX = options.offset().getX();
+      final var offY = options.offset().getY();
+      final var offZ = options.offset().getZ();
+
+      for (var i = 0; i < pointsToDraw; i++) {
+        final var offset = currentFrame.get(i);
+        final var px = bx + offset.getX();
+        final var py = by + offset.getY();
+        final var pz = bz + offset.getZ();
+
+        if (isDust)
+          world.spawnParticle(particle, px, py, pz, count, offX, offY, offZ, 0, dustOptions);
+        else
+          world.spawnParticle(particle, px, py, pz, count, offX, offY, offZ, 0);
       }
 
       index++;

@@ -79,9 +79,8 @@ public final class PotionBuilder extends ItemBuilder {
   }
 
   public @NotNull PotionBuilder clearEffects() {
-    for (final var effect : this.potionMeta.getCustomEffects()) {
+    for (final var effect : this.potionMeta.getCustomEffects())
       this.potionMeta.removeCustomEffect(effect.getType());
-    }
     return this;
   }
 
@@ -92,8 +91,9 @@ public final class PotionBuilder extends ItemBuilder {
   }
 
   @Override
-  public xyz.xenondevs.invui.item.ItemBuilder toGuiItem() {
-    return new xyz.xenondevs.invui.item.ItemBuilder(build());
+  public ItemStack buildDirect() {
+    getIs().setItemMeta(this.potionMeta);
+    return getIs();
   }
 
 }

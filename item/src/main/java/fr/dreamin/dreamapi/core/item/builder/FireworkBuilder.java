@@ -72,8 +72,12 @@ public final class FireworkBuilder extends ItemBuilder {
   }
 
   @Override
-  public xyz.xenondevs.invui.item.ItemBuilder toGuiItem() {
-    return new xyz.xenondevs.invui.item.ItemBuilder(build());
+  public ItemStack buildDirect() {
+    final var meta = (FireworkMeta) getItemMeta();
+    if (this.power != 1) meta.setPower(power);
+    meta.clearEffects();
+    meta.addEffects(effects);
+    return super.buildDirect();
   }
 
 }

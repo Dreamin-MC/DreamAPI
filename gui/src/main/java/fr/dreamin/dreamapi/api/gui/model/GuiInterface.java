@@ -34,7 +34,14 @@ import java.util.function.Supplier;
  */
 public abstract class GuiInterface {
 
-  private final @NotNull GuiService guiService = DreamAPI.getAPI().getService(GuiService.class);
+  protected @Nullable GuiService getGuiService() {
+    if (!DreamAPI.isInitialized()) return null;
+    try {
+      return DreamAPI.getAPI().getService(GuiService.class);
+    } catch (Throwable ignored) {
+      return null;
+    }
+  }
 
   private @Nullable Function<@Nullable ItemStack, @Nullable ItemProvider> cursorVisualizer;
   private @Nullable Function<@Nullable ItemStack, @Nullable ItemProvider> inventoryVisualizer;
@@ -243,18 +250,20 @@ public abstract class GuiInterface {
 
 
   private void tryRecordOpen(Player player) {
-    if (!DreamAPI.isInitialized()) return;
     try {
-      this.guiService.recordOpen(player, this);
+      final var service = getGuiService();
+      if (service != null)
+        service.recordOpen(player, this);
     } catch (Throwable ignored) {
       // GUI service is optional at runtime
     }
   }
 
   private void tryRecordClose(Player player, @Nullable Reason reason) {
-    if (!DreamAPI.isInitialized()) return;
     try {
-      this.guiService.recordClose(player, this, reason);
+      final var service = getGuiService();
+      if (service != null)
+        service.recordClose(player, this, reason);
     } catch (Throwable ignored) {
       // GUI service is optional at runtime
     }

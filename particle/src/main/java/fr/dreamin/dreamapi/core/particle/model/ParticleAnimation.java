@@ -8,6 +8,7 @@ import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.entity.Player;
+import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collection;
@@ -37,6 +38,7 @@ public final class ParticleAnimation extends TickTask<ParticleAnimation> {
   private final ParticleShape.ParticleOptions options;
 
   private List<Location> frames;
+  private List<Vector> cachedShapePoints;
   private int index = 0;
 
   private ParticleAnimation(Builder builder) {
@@ -89,7 +91,9 @@ public final class ParticleAnimation extends TickTask<ParticleAnimation> {
       final var base = frames.get(index);
 
       if (progressiveDraw) {
-        final var shapePoints = shape.sample();
+        if (this.cachedShapePoints == null)
+          this.cachedShapePoints = shape.sample();
+        final var shapePoints = this.cachedShapePoints;
         int pointsToDraw;
 
         var currentCycleIndex = index;
@@ -105,39 +109,36 @@ public final class ParticleAnimation extends TickTask<ParticleAnimation> {
         if (currentCycleIndex == frames.size() - 1)
           pointsToDraw = shapePoints.size();
 
-        for (int i = 0; i < pointsToDraw; i++) {
-          final var offset = shapePoints.get(i);
-          final var particleLocation = base.clone().add(offset);
-
-          if (particle == Particle.DUST && options.color() != null) {
-            Particle.DustOptions dustOptions = new Particle.DustOptions(
+        final var isDust = particle == Particle.DUST && options.color() != null;
+        final var dustOptions = isDust
+          ? new Particle.DustOptions(
               Color.fromRGB(
                 options.color().getRed(),
                 options.color().getGreen(),
                 options.color().getBlue()
               ),
               options.size()
-            );
-            base.getWorld().spawnParticle(
-              particle,
-              particleLocation,
-              options.count(),
-              options.offset().getX(),
-              options.offset().getY(),
-              options.offset().getZ(),
-              0,
-              dustOptions
-            );
-          } else
-            base.getWorld().spawnParticle(
-              particle,
-              particleLocation,
-              options.count(),
-              options.offset().getX(),
-              options.offset().getY(),
-              options.offset().getZ(),
-              0
-            );
+            )
+          : null;
+        final var world = base.getWorld();
+        final var bx = base.getX();
+        final var by = base.getY();
+        final var bz = base.getZ();
+        final var count = options.count();
+        final var offX = options.offset().getX();
+        final var offY = options.offset().getY();
+        final var offZ = options.offset().getZ();
+
+        for (var i = 0; i < pointsToDraw; i++) {
+          final var offset = shapePoints.get(i);
+          final var px = bx + offset.getX();
+          final var py = by + offset.getY();
+          final var pz = bz + offset.getZ();
+
+          if (isDust)
+            world.spawnParticle(particle, px, py, pz, count, offX, offY, offZ, 0, dustOptions);
+          else
+            world.spawnParticle(particle, px, py, pz, count, offX, offY, offZ, 0);
         }
 
       } else {

@@ -19,6 +19,8 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerLocaleChangeEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
@@ -29,18 +31,18 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 @DreamAutoService(LangService.class)
 public final class LangServiceImpl implements LangService, DreamService, Listener {
-
-  private static final int CHECK_INTERVAL = 10;
 
   private final @NotNull Map<String, MiniMessageTranslationStore> translationStore = new HashMap<>();
   private final Map<String, LangFile> langFiles = new HashMap<>();
   private final Set<Locale> invuiRegisteredLocales = new HashSet<>();
 
   private final @NotNull Map<UUID, Locale> playerLocales = new HashMap<>();
-  private BukkitTask langUpdateTask;
+  private final Set<UUID> pendingInventoryUpdates = ConcurrentHashMap.newKeySet();
+  private BukkitTask inventoryDebounceTask;
 
   private boolean enableItem = true, enableGUI = true;
 
@@ -51,15 +53,17 @@ public final class LangServiceImpl implements LangService, DreamService, Listene
   @Override
   public void onLoad(@NotNull Plugin plugin) {
     load();
-
-    startLangMonitoring(plugin);
   }
 
   @Override
   public void onClose() {
     reset();
-    if (this.langUpdateTask != null)
-      this.langUpdateTask.cancel();
+    if (this.inventoryDebounceTask != null) {
+      this.inventoryDebounceTask.cancel();
+      this.inventoryDebounceTask = null;
+    }
+    this.pendingInventoryUpdates.clear();
+    this.playerLocales.clear();
   }
 
   // ###############################################################
@@ -431,44 +435,48 @@ public final class LangServiceImpl implements LangService, DreamService, Listene
       default -> {
         if (value.contains("_")) {
           final var split = value.split("_", 2);
-          yield new Locale(split[0].toLowerCase(Locale.ROOT), split[1].toUpperCase(Locale.ROOT));
+          yield Locale.of(split[0].toLowerCase(Locale.ROOT), split[1].toUpperCase(Locale.ROOT));
         }
-        yield new Locale(value.toLowerCase(Locale.ROOT));
+        if (value.contains("-")) {
+          final var split = value.split("-", 2);
+          yield Locale.of(split[0].toLowerCase(Locale.ROOT), split[1].toUpperCase(Locale.ROOT));
+        }
+        yield Locale.of(value.toLowerCase(Locale.ROOT));
       }
     };
   }
 
-  private void startLangMonitoring(@NotNull Plugin plugin) {
-    this.langUpdateTask = Bukkit.getScheduler().runTaskTimer(plugin, this::checkAndUpdatePlayerItems, CHECK_INTERVAL, CHECK_INTERVAL);
+  private void debounceInventoryUpdate(final @NotNull Player player) {
+    if (!this.enableItem)
+      return;
+
+    this.pendingInventoryUpdates.add(player.getUniqueId());
+
+    if (this.inventoryDebounceTask == null || this.inventoryDebounceTask.isCancelled())
+      this.inventoryDebounceTask = Bukkit.getScheduler().runTask(DreamAPI.getAPI().plugin(), this::flushPendingInventoryUpdates);
   }
 
-  private void checkAndUpdatePlayerItems() {
-    for (final var player : Bukkit.getOnlinePlayers()) {
-      final var currentLocale = player.locale();
+  private void flushPendingInventoryUpdates() {
+    this.inventoryDebounceTask = null;
+    if (this.pendingInventoryUpdates.isEmpty())
+      return;
 
-      if (!currentLocale.equals(this.playerLocales.get(player.getUniqueId()))) {
-        this.playerLocales.put(player.getUniqueId(), currentLocale);
-
-        Bukkit.getScheduler().runTaskLater(DreamAPI.getAPI().plugin(), () -> {
-          updatePlayerInventory(player);
-          new LangUpdateEvent(player, currentLocale).callEvent();
-        }, 2L);
-      }
+    final var iterator = this.pendingInventoryUpdates.iterator();
+    while (iterator.hasNext()) {
+      final var uuid = iterator.next();
+      iterator.remove();
+      final var player = Bukkit.getPlayer(uuid);
+      if (player != null && player.isOnline())
+        updatePlayerInventory(player);
     }
   }
 
-  private void updatePlayerInventory(@NotNull Player player) {
+  private void updatePlayerInventory(final @NotNull Player player) {
     final var inv = player.getInventory();
+    final var contents = inv.getContents();
 
-    for (var i = 0; i < inv.getSize(); i++) {
-      final var item = inv.getItem(i);
-      if (item == null || item.getType().isAir())
-        continue;
-      LangUtils.updateTranslate(player, item);
-    }
-
-    final var armor = inv.getArmorContents();
-    for (final var item : armor) {
+    for (var i = 0; i < contents.length; i++) {
+      final var item = contents[i];
       if (item == null || item.getType().isAir())
         continue;
       LangUtils.updateTranslate(player, item);
@@ -495,11 +503,29 @@ public final class LangServiceImpl implements LangService, DreamService, Listene
   // ---------------------- LISTENER METHODS -----------------------
   // ###############################################################
 
+  @EventHandler(priority = EventPriority.MONITOR)
+  private void onLocaleChange(final @NotNull PlayerLocaleChangeEvent event) {
+    final var player = event.getPlayer();
+    final var newLocale = event.locale();
+    final var previousLocale = this.playerLocales.put(player.getUniqueId(), newLocale);
+
+    if (Objects.equals(previousLocale, newLocale))
+      return;
+
+    debounceInventoryUpdate(player);
+    new LangUpdateEvent(player, newLocale).callEvent();
+  }
+
+  @EventHandler(priority = EventPriority.MONITOR)
+  private void onQuit(final @NotNull PlayerQuitEvent event) {
+    final var playerId = event.getPlayer().getUniqueId();
+    this.playerLocales.remove(playerId);
+    this.pendingInventoryUpdates.remove(playerId);
+  }
+
   @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
   private void onSlotChange(final @NotNull PlayerInventorySlotChangeEvent event) {
     final var player = event.getPlayer();
-    final var slot = event.getSlot();
-
     final var oldItem = event.getOldItemStack();
     final var newItem = event.getNewItemStack();
 
@@ -509,22 +535,14 @@ public final class LangServiceImpl implements LangService, DreamService, Listene
     if (oldItem.isSimilar(newItem) && oldItem.getAmount() == newItem.getAmount())
       return;
 
-    Bukkit.getScheduler().runTask(DreamAPI.getAPI().plugin(), () -> {
-      final var liveItem = player.getInventory().getItem(slot);
-      if (liveItem == null || liveItem.getType().isAir())
-        return;
-
-      LangUtils.updateTranslate(player, liveItem);
-    });
+    debounceInventoryUpdate(player);
   }
 
   @EventHandler
   private void onJoin(final @NotNull PlayerJoinEvent event) {
     final var player = event.getPlayer();
-
     this.playerLocales.put(player.getUniqueId(), player.locale());
-
-    updatePlayerInventory(player);
+    debounceInventoryUpdate(player);
   }
 
 }

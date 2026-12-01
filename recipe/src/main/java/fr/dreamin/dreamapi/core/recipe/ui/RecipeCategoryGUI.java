@@ -5,6 +5,7 @@ import fr.dreamin.dreamapi.api.recipe.service.RecipeRegistryService;
 import fr.dreamin.dreamapi.api.recipe.service.RecipeCategoryRegistryService;
 import fr.dreamin.dreamapi.api.recipe.model.RecipeCategory;
 import fr.dreamin.dreamapi.api.gui.model.GuiInterface;
+import fr.dreamin.dreamapi.core.gui.adapter.GuiItemAdapter;
 import fr.dreamin.dreamapi.core.gui.item.NextItem;
 import fr.dreamin.dreamapi.core.gui.item.PreviousItem;
 import fr.dreamin.dreamapi.core.item.builder.ItemBuilder;
@@ -70,7 +71,7 @@ public final class RecipeCategoryGUI extends GuiInterface {
       .forEach(category -> items.add(new AbstractItem() {
         @Override
         public @NotNull ItemProvider getItemProvider(@NotNull Player player) {
-          return new ItemBuilder(category.getIcon())
+          return GuiItemAdapter.toGuiItem(new ItemBuilder(category.getIcon())
             .setName(category.getDisplayName())
             .setLore(
               Component.empty(),
@@ -80,8 +81,7 @@ public final class RecipeCategoryGUI extends GuiInterface {
                 .append(Component.text(category.getAssociatedTags().size(), NamedTextColor.YELLOW)),
               Component.empty(),
               Component.text("Click to show all recipes", NamedTextColor.DARK_GRAY)
-            )
-            .toGuiItem();
+            ));
         }
 
         @Override

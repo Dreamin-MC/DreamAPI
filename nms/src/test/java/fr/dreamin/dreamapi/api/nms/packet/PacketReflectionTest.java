@@ -1,6 +1,5 @@
 package fr.dreamin.dreamapi.api.nms.packet;
 
-import fr.dreamin.dreamapi.api.worldborder.model.WorldBorderAction;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -106,19 +105,6 @@ public class PacketReflectionTest {
     void testFieldAccessibilityMadeTrue() throws Exception {
       final var field = resolveField(TargetPacket.class, null, "active");
       assertTrue(field.canAccess(new TargetPacket()), "Resolved private field must be accessible");
-    }
-
-    @Test
-    @DisplayName("TC-T1-PR-06: WorldBorderAction enum contract in fr.dreamin.dreamapi.api.worldborder.model")
-    void testWorldBorderActionEnumContract() {
-      // Verifies all required actions exist and are co-located in nms to prevent circular dependency
-      assertEquals(6, WorldBorderAction.values().length);
-      assertNotNull(WorldBorderAction.valueOf("INITIALIZE"));
-      assertNotNull(WorldBorderAction.valueOf("LERP_SIZE"));
-      assertNotNull(WorldBorderAction.valueOf("SET_CENTER"));
-      assertNotNull(WorldBorderAction.valueOf("SET_SIZE"));
-      assertNotNull(WorldBorderAction.valueOf("SET_WARNING_BLOCKS"));
-      assertNotNull(WorldBorderAction.valueOf("SET_WARNING_TIME"));
     }
   }
 

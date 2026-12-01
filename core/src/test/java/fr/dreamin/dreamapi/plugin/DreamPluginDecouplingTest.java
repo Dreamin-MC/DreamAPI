@@ -96,7 +96,7 @@ public class DreamPluginDecouplingTest {
   @DisplayName("Verify optional modules are absent on core test runtime classpath")
   void verifyOptionalModulesAbsent() {
     String[] optionalClasses = {
-      "fr.dreamin.dreamapi.core.service.ui.DreamServiceInspector",
+      "fr.dreamin.dreamapi.core.gui.service.DreamServiceInspector",
       "xyz.xenondevs.invui.gui.Gui",
       "fr.dreamin.dreamapi.core.item.service.ItemRegistryServiceImpl",
       "fr.dreamin.dreamapi.core.gui.service.GuiServiceImpl",

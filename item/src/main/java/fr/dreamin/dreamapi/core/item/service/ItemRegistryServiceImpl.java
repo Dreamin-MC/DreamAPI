@@ -31,6 +31,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Inject
 @DreamAutoService(value = ItemRegistryService.class)
@@ -47,7 +48,7 @@ public final class ItemRegistryServiceImpl implements ItemRegistryService, Dream
 
   private final @NotNull Plugin plugin;
 
-  private final @NotNull HashMap<String, RegisteredItem> byId = new HashMap<>();
+  private final Map<String, RegisteredItem> byId = new ConcurrentHashMap<>();
 
   // ###############################################################
   // -------------------------- METHODS ----------------------------
@@ -81,9 +82,6 @@ public final class ItemRegistryServiceImpl implements ItemRegistryService, Dream
 
   @Override
   public void register(@NotNull ItemDefinition def) {
-    if (this.byId.containsKey(def.getId()))
-      throw new IllegalStateException(String.format("Item with id '%s' is already registered.", def.getId()));
-
     final var registered = new RegisteredItemImpl(
       def.getId(),
       def.getItem(),
@@ -91,8 +89,8 @@ public final class ItemRegistryServiceImpl implements ItemRegistryService, Dream
       def.getHandlers()
     );
 
-    this.byId.put(def.getId(), registered);
-
+    if (this.byId.putIfAbsent(def.getId(), registered) != null)
+      throw new IllegalStateException(String.format("Item with id '%s' is already registered.", def.getId()));
   }
 
   @Override
@@ -127,7 +125,7 @@ public final class ItemRegistryServiceImpl implements ItemRegistryService, Dream
 
   @Override
   public Collection<RegisteredItem> getAllRegisteredItems() {
-    return Collections.unmodifiableCollection(this.byId.values());
+    return List.copyOf(this.byId.values());
   }
 
   @Override

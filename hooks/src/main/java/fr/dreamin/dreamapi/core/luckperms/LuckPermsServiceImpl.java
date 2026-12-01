@@ -5,8 +5,6 @@ import fr.dreamin.dreamapi.api.dependency.RequiresDependency;
 import fr.dreamin.dreamapi.api.luckperms.LuckPermsService;
 import fr.dreamin.dreamapi.api.services.DreamAutoService;
 import fr.dreamin.dreamapi.api.services.DreamService;
-import fr.dreamin.dreamapi.api.team.service.TeamService;
-import fr.dreamin.dreamapi.core.team.service.TeamServiceImpl;
 import io.papermc.paper.chat.ChatRenderer;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.key.Key;
@@ -22,8 +20,12 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.scoreboard.Team;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.Map;
@@ -32,7 +34,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
-@DreamAutoService(value = LuckPermsService.class, dependencies = {TeamServiceImpl.class})
+@DreamAutoService(value = LuckPermsService.class)
 @RequiresDependency("LuckPerms")
 public final class LuckPermsServiceImpl implements LuckPermsService, DreamService, Listener {
 
@@ -41,9 +43,7 @@ public final class LuckPermsServiceImpl implements LuckPermsService, DreamServic
 
   private final @NotNull Plugin plugin;
 
-  private final @NotNull TeamService teamService = DreamAPI.getAPI().getService(TeamService.class);
-
-  private final @NotNull LuckPerms luckPerms;
+  private volatile LuckPerms luckPerms;
 
   private Component msgKickError = Component.text("Une erreur interne est survenue lors de la connexion. Veuillez réessayer plus tard.",
     NamedTextColor.RED);
@@ -54,8 +54,6 @@ public final class LuckPermsServiceImpl implements LuckPermsService, DreamServic
   private final Map<UUID, CachedMetaData> metaData = new ConcurrentHashMap<>();
 
   public LuckPermsServiceImpl(final @NotNull Plugin plugin) {
-
-    this.luckPerms = DreamAPI.getAPI().getService(LuckPerms.class);
     this.plugin = plugin;
   }
 
@@ -78,31 +76,23 @@ public final class LuckPermsServiceImpl implements LuckPermsService, DreamServic
 
       for (final var online : Bukkit.getOnlinePlayers()) {
         try {
-
-          final var user = this.luckPerms.getUserManager().loadUser(online.getUniqueId()).get(3, TimeUnit.SECONDS);
+          final var user = getLuckPerms().getUserManager().loadUser(online.getUniqueId()).get(3, TimeUnit.SECONDS);
           this.metaData.put(online.getUniqueId(), user.getCachedData().getMetaData());
           setPrefixSuffix(online);
           refreshPlayerVisuals(online);
-
         } catch (Exception e) {
           DreamAPI.getAPI().getLogger().warning("LuckPerms metadata load failed for " + online.getName());
         }
-
       }
-
-    }
-    else {
+    } else {
       HandlerList.unregisterAll(this);
 
       for (final var online : Bukkit.getOnlinePlayers()) {
         online.displayName(online.name());
         online.playerListName(online.name());
-        this.teamService.removeTeam(online);
+        removeScoreboardTeam(online);
       }
-
     }
-
-    this.enabled = enabled;
   }
 
   @Override
@@ -117,35 +107,35 @@ public final class LuckPermsServiceImpl implements LuckPermsService, DreamServic
 
   @Override
   public CompletableFuture<String> getPrimaryGroup(@NotNull UUID uuid) {
-    return this.luckPerms.getUserManager().loadUser(uuid)
+    return getLuckPerms().getUserManager().loadUser(uuid)
       .thenApply(u -> u.getCachedData().getMetaData().getPrimaryGroup());
   }
 
   @Override
   public CompletableFuture<String> getPrefix(@NotNull UUID uuid) {
-    return this.luckPerms.getUserManager().loadUser(uuid)
+    return getLuckPerms().getUserManager().loadUser(uuid)
       .thenApply(u -> u.getCachedData().getMetaData().getPrefix());
   }
 
   @Override
   public CompletableFuture<String> getSuffix(@NotNull UUID uuid) {
-    return this.luckPerms.getUserManager().loadUser(uuid)
+    return getLuckPerms().getUserManager().loadUser(uuid)
       .thenApply(u -> u.getCachedData().getMetaData().getSuffix());
   }
 
   @Override
   public CompletableFuture<Void> setPermission(@NotNull UUID uuid, @NotNull String permission, boolean value) {
-    return this.luckPerms.getUserManager().modifyUser(uuid, user -> user.data().add(Node.builder(permission).value(value).build()));
+    return getLuckPerms().getUserManager().modifyUser(uuid, user -> user.data().add(Node.builder(permission).value(value).build()));
   }
 
   @Override
   public CompletableFuture<Void> removePermission(@NotNull UUID uuid, @NotNull String permission) {
-    return this.luckPerms.getUserManager().modifyUser(uuid, user -> user.data().remove(Node.builder(permission).build()));
+    return getLuckPerms().getUserManager().modifyUser(uuid, user -> user.data().remove(Node.builder(permission).build()));
   }
 
   @Override
   public CompletableFuture<Void> applyTemporaryPermission(@NotNull UUID uuid, @NotNull String permission, boolean value, @NotNull Duration duration) {
-    return this.luckPerms.getUserManager().modifyUser(uuid, user -> {
+    return getLuckPerms().getUserManager().modifyUser(uuid, user -> {
       user.data().add(Node.builder(permission)
         .expiry(duration)
         .value(value)
@@ -155,18 +145,13 @@ public final class LuckPermsServiceImpl implements LuckPermsService, DreamServic
 
   @Override
   public CompletableFuture<Void> schedulePermissionChange(@NotNull UUID uuid, @NotNull Runnable action, @NotNull Duration delay) {
-    return CompletableFuture.runAsync(() -> {
-      try {
-        Thread.sleep(delay.toMillis());
-        action.run();
-      } catch (InterruptedException ignored) {}
-    });
+    return CompletableFuture.runAsync(action, CompletableFuture.delayedExecutor(delay.toMillis(), TimeUnit.MILLISECONDS));
   }
 
   @Override
   public void refreshPlayerVisuals(@NotNull Player player) {
     getPrefix(player.getUniqueId()).thenCombine(getSuffix(player.getUniqueId()), (prefix, suffix) -> {
-      this.teamService.updatePlayerDisplay(player, prefix, suffix);
+      updateScoreboardDisplay(player, prefix, suffix);
       return null;
     });
   }
@@ -174,6 +159,54 @@ public final class LuckPermsServiceImpl implements LuckPermsService, DreamServic
   // ###############################################################
   // ----------------------- PRIVATE METHODS -----------------------
   // ###############################################################
+
+  private @NotNull LuckPerms getLuckPerms() {
+    var lp = this.luckPerms;
+    if (lp == null) {
+      synchronized (this) {
+        lp = this.luckPerms;
+        if (lp == null) {
+          final var rsp = Bukkit.getServicesManager().getRegistration(LuckPerms.class);
+          if (rsp == null)
+            throw new IllegalStateException("LuckPerms provider not registered in ServicesManager");
+          lp = rsp.getProvider();
+          this.luckPerms = lp;
+        }
+      }
+    }
+    return lp;
+  }
+
+  private void updateScoreboardDisplay(final @NotNull Player player, final @Nullable String prefix, final @Nullable String suffix) {
+    final var sb = Bukkit.getScoreboardManager().getMainScoreboard();
+    final var teamName = "lp_" + player.getUniqueId().toString().replace("-", "").substring(0, 12);
+    var team = sb.getTeam(teamName);
+    if (team == null) {
+      team = sb.registerNewTeam(teamName);
+      team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.ALWAYS);
+    }
+    if (!team.hasEntity(player))
+      team.addEntity(player);
+
+    final var prefixComp = prefix != null && !prefix.isBlank()
+      ? DreamAPI.LEGACY_COMPONENT_SERIALIZER.deserialize(prefix).font(RANK_FONT)
+      : Component.empty();
+    final var suffixComp = suffix != null && !suffix.isBlank()
+      ? DreamAPI.LEGACY_COMPONENT_SERIALIZER.deserialize(suffix).font(RANK_FONT)
+      : Component.empty();
+
+    team.prefix(prefixComp.color(NamedTextColor.WHITE));
+    team.suffix(suffixComp.color(NamedTextColor.WHITE));
+    player.setScoreboard(sb);
+  }
+
+  private void removeScoreboardTeam(final @NotNull Player player) {
+    final var sb = Bukkit.getScoreboardManager().getMainScoreboard();
+    final var teamName = "lp_" + player.getUniqueId().toString().replace("-", "").substring(0, 12);
+    final var team = sb.getTeam(teamName);
+    if (team != null)
+      team.unregister();
+  }
 
   private void setPrefixSuffix(final Player player) {
     final var cachedMetaData = this.metaData.get(player.getUniqueId());
@@ -206,12 +239,29 @@ public final class LuckPermsServiceImpl implements LuckPermsService, DreamServic
 
     player.displayName(displayName);
     player.playerListName(displayName);
-
   }
 
   // ###############################################################
   // ---------------------- LISTENER METHODS -----------------------
   // ###############################################################
+
+  @EventHandler
+  public void onPluginDisable(final @NotNull PluginDisableEvent event) {
+    if ("LuckPerms".equals(event.getPlugin().getName())) {
+      synchronized (this) {
+        this.luckPerms = null;
+        this.metaData.clear();
+      }
+      DreamAPI.getAPI().getLogger().info("[LuckPermsService] LuckPerms plugin disabled, provider cache cleared.");
+    }
+  }
+
+  @EventHandler
+  private void onQuit(final @NotNull PlayerQuitEvent event) {
+    final var player = event.getPlayer();
+    this.metaData.remove(player.getUniqueId());
+    removeScoreboardTeam(player);
+  }
 
   @EventHandler
   private void onLogin(final @NotNull AsyncPlayerPreLoginEvent event) {
@@ -220,8 +270,7 @@ public final class LuckPermsServiceImpl implements LuckPermsService, DreamServic
     final var uniqueId = event.getUniqueId();
 
     try {
-      final var user = this.luckPerms.getUserManager().loadUser(uniqueId).get(5, TimeUnit.SECONDS);
-
+      final var user = getLuckPerms().getUserManager().loadUser(uniqueId).get(5, TimeUnit.SECONDS);
       this.metaData.put(uniqueId, user.getCachedData().getMetaData());
     } catch (Exception e) {
       event.setLoginResult(AsyncPlayerPreLoginEvent.Result.KICK_OTHER);
@@ -234,7 +283,6 @@ public final class LuckPermsServiceImpl implements LuckPermsService, DreamServic
     if (!this.enabled) return;
 
     final var player = event.getPlayer();
-
     setPrefixSuffix(player);
   }
 
@@ -250,7 +298,6 @@ public final class LuckPermsServiceImpl implements LuckPermsService, DreamServic
           .append(message.colorIfAbsent(NamedTextColor.WHITE).font(DEFAULT_FONT));
       }
     }));
-
   }
 
 }

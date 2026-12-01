@@ -6,4 +6,5 @@ dependencies {
   compileOnly project(":command")
 
   compileOnly("io.netty:netty-all:$nettyVersion")
+  testImplementation("io.netty:netty-all:$nettyVersion")
 }

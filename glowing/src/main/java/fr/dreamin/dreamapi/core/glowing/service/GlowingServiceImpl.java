@@ -28,7 +28,10 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityRemoveEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scoreboard.Team;
 import org.jetbrains.annotations.NotNull;
@@ -39,6 +42,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
+import java.util.logging.Level;
 import java.util.stream.Collectors;
 
 /**
@@ -112,6 +116,30 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
   // ###############################################################
 
   @Override
+  public void onClose() {
+    this.entityTimers.values().forEach(TickTask::stop);
+    this.entityTimers.clear();
+
+    this.blockTimers.values().forEach(TickTask::stop);
+    this.blockTimers.clear();
+
+    this.animationTasks.values().forEach(TickTask::stop);
+    this.animationTasks.clear();
+
+    this.conditionalGlows.values().forEach(cg -> cg.task().stop());
+    this.conditionalGlows.clear();
+
+    this.byViewer.clear();
+    this.viewersByEntity.clear();
+    this.viewersByBlock.clear();
+    this.entityAnimations.clear();
+    this.blockAnimations.clear();
+
+    this.entityManager.shutdown();
+    this.blockManager.shutdown();
+  }
+
+  @Override
   public @NotNull GlowingEntityManager getEntityManager() {
     return this.entityManager;
   }
@@ -142,7 +170,7 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
 
       if (showEntityToViewer(entity, color, viewer)) {
         final var viewerState = this.byViewer.computeIfAbsent(viewer.getUniqueId(), id -> new ViewerState());
-        viewerState.entities.put(entity, color);
+        viewerState.entities.put(entity.getUniqueId(), color);
         this.viewersByEntity.computeIfAbsent(entity.getUniqueId(), k -> ConcurrentHashMap.newKeySet())
           .add(viewer.getUniqueId());
         this.totalOperations.incrementAndGet();
@@ -157,7 +185,7 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
 
       if (showEntityToViewer(entity, color, viewer)) {
         final var viewerState = this.byViewer.computeIfAbsent(viewer.getUniqueId(), id -> new ViewerState());
-        viewerState.entities.put(entity, color);
+        viewerState.entities.put(entity.getUniqueId(), color);
         this.viewersByEntity.computeIfAbsent(entity.getUniqueId(), k -> ConcurrentHashMap.newKeySet())
           .add(viewer.getUniqueId());
 
@@ -182,7 +210,7 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
         final var viewerState = this.byViewer.get(viewerId);
 
         if (hideEntityFromViewer(entity, viewer)) {
-          if (viewerState != null) viewerState.entities.remove(entity);
+          if (viewerState != null) viewerState.entities.remove(entity.getUniqueId());
           original.remove(viewerId);
           cancelIfPresent(this.entityTimers, entityTimerKey(viewerId, entity.getUniqueId()));
           cancelIfPresent(this.animationTasks, entityAnimationKey(viewerId, entity.getUniqueId()));
@@ -195,7 +223,7 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
 
     for (final var viewer : viewers) {
       final var viewerState = this.byViewer.get(viewer.getUniqueId());
-      if (viewerState != null) viewerState.entities.remove(entity);
+      if (viewerState != null) viewerState.entities.remove(entity.getUniqueId());
 
       final var rev = this.viewersByEntity.get(entity.getUniqueId());
 
@@ -227,7 +255,7 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
 
       if (showBlockToViewer(block, color, viewer)) {
         final var viewerState = this.byViewer.computeIfAbsent(viewer.getUniqueId(), id -> new ViewerState());
-        viewerState.blocks.put(block, color);
+        viewerState.blocks.put(key, color);
         this.viewersByBlock.computeIfAbsent(key, k -> ConcurrentHashMap.newKeySet())
           .add(viewer.getUniqueId());
         this.totalOperations.incrementAndGet();
@@ -245,7 +273,7 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
 
       if (showBlockToViewer(block, color, viewer)) {
         final var viewerState = this.byViewer.computeIfAbsent(viewer.getUniqueId(), id -> new ViewerState());
-        viewerState.blocks.put(block, color);
+        viewerState.blocks.put(key, color);
         this.viewersByBlock.computeIfAbsent(key, k -> ConcurrentHashMap.newKeySet())
           .add(viewer.getUniqueId());
 
@@ -274,7 +302,7 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
         final var viewerState = this.byViewer.get(viewerId);
 
         if (hideBlockFromViewer(block, viewer)) {
-          if (viewerState != null) viewerState.blocks.remove(block);
+          if (viewerState != null) viewerState.blocks.remove(key);
           original.remove(viewerId);
           cancelIfPresent(this.blockTimers, blockTimerKey(viewerId, key));
           cancelIfPresent(this.animationTasks, blockAnimationKey(viewerId, key));
@@ -287,7 +315,7 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
 
     for (final var viewer : viewers) {
       final var viewerState = this.byViewer.get(viewer.getUniqueId());
-      if (viewerState != null) viewerState.blocks.remove(block);
+      if (viewerState != null) viewerState.blocks.remove(key);
 
       final var rev = this.viewersByBlock.get(key);
 
@@ -519,33 +547,36 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
     final var viewerState = this.byViewer.get(viewerUniqueId);
     if (viewerState == null) return;
 
-    for (final var entity : new ArrayList<>(viewerState.entities.keySet())) {
-      final var rev = this.viewersByEntity.get(entity.getUniqueId());
+    for (final var entityId : new ArrayList<>(viewerState.entities.keySet())) {
+      final var rev = this.viewersByEntity.get(entityId);
+      final var entity = Bukkit.getEntity(entityId);
+      if (entity != null)
+        hideEntityFromViewer(entity, viewer);
 
-      if (hideEntityFromViewer(entity, viewer)) {
-        if (rev != null) {
-          rev.remove(viewerUniqueId);
-          if (rev.isEmpty()) this.viewersByEntity.remove(entity.getUniqueId());
-        }
-
-        cancelIfPresent(this.entityTimers, entityTimerKey(viewerUniqueId, entity.getUniqueId()));
-        cancelIfPresent(this.animationTasks, entityAnimationKey(viewerUniqueId, entity.getUniqueId()));
+      if (rev != null) {
+        rev.remove(viewerUniqueId);
+        if (rev.isEmpty()) this.viewersByEntity.remove(entityId);
       }
+
+      cancelIfPresent(this.entityTimers, entityTimerKey(viewerUniqueId, entityId));
+      cancelIfPresent(this.animationTasks, entityAnimationKey(viewerUniqueId, entityId));
     }
 
-    for (final var block : new ArrayList<>(viewerState.blocks.keySet())) {
-      final var bk = BlockKey.of(block);
+    for (final var bk : new ArrayList<>(viewerState.blocks.keySet())) {
       final var rev = this.viewersByBlock.get(bk);
-
-      if (hideBlockFromViewer(block, viewer)) {
-        if (rev != null) {
-          rev.remove(viewerUniqueId);
-          if (rev.isEmpty()) this.viewersByBlock.remove(bk);
-        }
-
-        cancelIfPresent(this.blockTimers, blockTimerKey(viewerUniqueId, bk));
-        cancelIfPresent(this.animationTasks, blockAnimationKey(viewerUniqueId, bk));
+      final var world = Bukkit.getWorld(bk.world());
+      if (world != null) {
+        final var block = world.getBlockAt(bk.x(), bk.y(), bk.z());
+        hideBlockFromViewer(block, viewer);
       }
+
+      if (rev != null) {
+        rev.remove(viewerUniqueId);
+        if (rev.isEmpty()) this.viewersByBlock.remove(bk);
+      }
+
+      cancelIfPresent(this.blockTimers, blockTimerKey(viewerUniqueId, bk));
+      cancelIfPresent(this.animationTasks, blockAnimationKey(viewerUniqueId, bk));
     }
 
     stopConditionalGlowing(viewer);
@@ -561,15 +592,19 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
     if (viewerState == null) return;
 
     for (final var e : viewerState.entities.entrySet()) {
-      final var ent = e.getKey();
-      if (isEntityValid(ent))
+      final var ent = Bukkit.getEntity(e.getKey());
+      if (ent != null && isEntityValid(ent))
         showEntityToViewer(ent, e.getValue(), viewer);
     }
 
     for (final var e : viewerState.blocks.entrySet()) {
-      final var block = e.getKey();
-      if (isBlockValid(block))
-        showBlockToViewer(block, e.getValue(), viewer);
+      final var bk = e.getKey();
+      final var world = Bukkit.getWorld(bk.world());
+      if (world != null) {
+        final var block = world.getBlockAt(bk.x(), bk.y(), bk.z());
+        if (isBlockValid(block))
+          showBlockToViewer(block, e.getValue(), viewer);
+      }
     }
   }
 
@@ -585,7 +620,7 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
       final var vs = this.byViewer.get(viewerId);
       if (vs == null) continue;
 
-      final var color = vs.entities.get(target);
+      final var color = vs.entities.get(target.getUniqueId());
       if (color != null)
         showEntityToViewer(target, color, viewer);
     }
@@ -599,14 +634,23 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
   public Set<Entity> getGlowingEntities(final @NotNull Player viewer) {
     final var viewerState = this.byViewer.get(viewer.getUniqueId());
     if (viewerState == null) return Collections.emptySet();
-    return Collections.unmodifiableSet(viewerState.entities.keySet());
+    return viewerState.entities.keySet().stream()
+      .map(Bukkit::getEntity)
+      .filter(Objects::nonNull)
+      .collect(Collectors.toUnmodifiableSet());
   }
 
   @Override
   public Set<Block> getGlowingBlocks(final @NotNull Player viewer) {
     final var viewerState = this.byViewer.get(viewer.getUniqueId());
     if (viewerState == null) return Collections.emptySet();
-    return Collections.unmodifiableSet(viewerState.blocks.keySet());
+    return viewerState.blocks.keySet().stream()
+      .map(bk -> {
+        final var world = Bukkit.getWorld(bk.world());
+        return world != null ? world.getBlockAt(bk.x(), bk.y(), bk.z()) : null;
+      })
+      .filter(Objects::nonNull)
+      .collect(Collectors.toUnmodifiableSet());
   }
 
   @Override
@@ -776,8 +820,8 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
   // ###############################################################
 
   private static final class ViewerState {
-    final Map<Entity, ChatColor> entities = new HashMap<>();
-    final Map<Block, ChatColor> blocks = new HashMap<>();
+    final Map<UUID, ChatColor> entities = new ConcurrentHashMap<>();
+    final Map<BlockKey, ChatColor> blocks = new ConcurrentHashMap<>();
   }
 
   private record BlockKey(UUID world, int x, int y, int z) {
@@ -810,6 +854,77 @@ public final class GlowingServiceImpl implements GlowingService, DreamService, L
   @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
   private void onBlockBreak(final @NotNull BlockBreakEvent event) {
     stopBlock(event.getBlock());
+  }
+
+  @EventHandler(priority = EventPriority.MONITOR)
+  private void onPlayerQuit(final @NotNull PlayerQuitEvent event) {
+    cleanupViewer(event.getPlayer());
+  }
+
+  @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+  private void onEntityRemove(final @NotNull EntityRemoveEvent event) {
+    stopEntity(event.getEntity());
+  }
+
+  @EventHandler(priority = EventPriority.MONITOR)
+  private void onPlayerChangedWorld(final @NotNull PlayerChangedWorldEvent event) {
+    final var player = event.getPlayer();
+    reapplyForViewer(player);
+    reapplyTargetPlayerForAllViewers(player);
+  }
+
+  private void cleanupViewer(final @NotNull Player player) {
+    try {
+      this.entityManager.clearViewer(player);
+    } catch (final Exception e) {
+      if (this.plugin != null)
+        this.plugin.getLogger().log(Level.WARNING, "Failed to clear glowing entities for viewer " + player.getName(), e);
+    }
+    try {
+      this.blockManager.clearViewer(player);
+    } catch (final Exception e) {
+      if (this.plugin != null)
+        this.plugin.getLogger().log(Level.WARNING, "Failed to clear glowing blocks for viewer " + player.getName(), e);
+    }
+
+    final var viewerId = player.getUniqueId();
+    this.byViewer.remove(viewerId);
+
+    for (final var viewers : this.viewersByEntity.values())
+      viewers.remove(viewerId);
+    this.viewersByEntity.values().removeIf(Set::isEmpty);
+
+    for (final var viewers : this.viewersByBlock.values())
+      viewers.remove(viewerId);
+    this.viewersByBlock.values().removeIf(Set::isEmpty);
+
+    final var prefix = viewerId + "|";
+    this.entityTimers.entrySet().removeIf(entry -> {
+      if (entry.getKey().startsWith(prefix)) {
+        entry.getValue().stop();
+        return true;
+      }
+      return false;
+    });
+
+    this.blockTimers.entrySet().removeIf(entry -> {
+      if (entry.getKey().startsWith(prefix)) {
+        entry.getValue().stop();
+        return true;
+      }
+      return false;
+    });
+
+    this.animationTasks.entrySet().removeIf(entry -> {
+      if (entry.getKey().startsWith(prefix)) {
+        entry.getValue().stop();
+        return true;
+      }
+      return false;
+    });
+
+    stopConditionalGlowing(player);
+    stopEntity(player);
   }
 
   // ###############################################################

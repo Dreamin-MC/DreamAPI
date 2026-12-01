@@ -5,7 +5,7 @@ import cloud.commandframework.annotations.CommandDescription;
 import cloud.commandframework.annotations.CommandMethod;
 import cloud.commandframework.annotations.CommandPermission;
 import fr.dreamin.dreamapi.api.DreamAPI;
-import fr.dreamin.dreamapi.api.navigate.model.AStartPathFinder;
+import fr.dreamin.dreamapi.api.navigate.model.AStarPathFinder;
 import fr.dreamin.dreamapi.api.navigate.model.PathFindingTask;
 import fr.dreamin.dreamapi.api.navigate.model.ItemDisplayNavigationTask;
 import fr.dreamin.dreamapi.api.navigate.service.NavigateService;
@@ -311,9 +311,9 @@ public class NavigateCmd {
 
     final var target = new Location(player.getWorld(), x, y, z);
     final var from = player.getLocation();
-    final var direction = AStartPathFinder.getDirection(from, target);
-    final var yaw = AStartPathFinder.getYaw(from, target);
-    final var distXZ = AStartPathFinder.getDistance2D(from, target);
+    final var direction = AStarPathFinder.getDirection(from, target);
+    final var yaw = AStarPathFinder.getYaw(from, target);
+    final var distXZ = AStarPathFinder.getDistance2D(from, target);
     final var dist3D = (int) from.distance(target);
 
     player.sendMessage(Component.text("─── Direction Info ───", NamedTextColor.GOLD));

@@ -41,7 +41,7 @@ public final class MetadataInterceptor extends ChannelDuplexHandler {
       var edited = false;
       List<Object> modifiedItems = null;
 
-      for (var i = 0; i < items.size(); i ++) {
+      for (int i = 0; i < items.size(); i++) {
         final var item = items.get(i);
         final var serializer = PacketReflection.getDataValueSerializer(item);
         final var watcherObject = PacketReflection.createAccessorFromSerializer(
@@ -57,24 +57,23 @@ public final class MetadataInterceptor extends ChannelDuplexHandler {
           if (newFlags != currentFlags) {
             edited = true;
             modifiedItems = new ArrayList<>(items);
-            modifiedItems.set(i,
-              PacketReflection.createDataValue(newFlags)
-            );
+            modifiedItems.set(i, PacketReflection.createDataValue(newFlags));
           }
+          break;
         }
+      }
 
-        if (!edited && !containsFlags && customFlags != 0) {
-          edited = true;
+      if (!containsFlags && customFlags != 0) {
+        edited = true;
+        if (modifiedItems == null)
           modifiedItems = new ArrayList<>(items);
-          modifiedItems.add(PacketReflection.createDataValue(customFlags));
-        }
+        modifiedItems.add(PacketReflection.createDataValue(customFlags));
+      }
 
-        if (edited) {
-          final var newPacket = PacketReflection.createMetadataPacket(entityId, modifiedItems);
-          super.write(ctx, newPacket, promise);
-          return;
-        }
-
+      if (edited && modifiedItems != null) {
+        final var newPacket = PacketReflection.createMetadataPacket(entityId, modifiedItems);
+        super.write(ctx, newPacket, promise);
+        return;
       }
 
     } catch (ReflectiveOperationException e) {

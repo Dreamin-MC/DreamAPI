@@ -10,11 +10,12 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 @DreamAutoService(RecipeCategoryRegistryService.class)
 public final class RecipeCategoryRegistryServiceImpl implements RecipeCategoryRegistryService, DreamService {
 
-  private final Map<String, RecipeCategory> categories = new HashMap<>();
+  private final Map<String, RecipeCategory> categories = new ConcurrentHashMap<>();
 
   // ###############################################################
   // -------------------------- METHODS ----------------------------
@@ -41,6 +42,6 @@ public final class RecipeCategoryRegistryServiceImpl implements RecipeCategoryRe
 
   @Override
   public @NotNull Collection<RecipeCategory> getAllCategories() {
-    return Collections.unmodifiableCollection(this.categories.values());
+    return List.copyOf(this.categories.values());
   }
 }

@@ -21,7 +21,7 @@ public abstract class AbstractNavigateTask extends BukkitRunnable {
   @NotNull
   protected final Location targetLocation;
   @NotNull
-  protected final AStartPathFinder pathFinder;
+  protected final AStarPathFinder pathFinder;
 
   @Nullable
   protected List<Location> currentPath;
@@ -30,7 +30,7 @@ public abstract class AbstractNavigateTask extends BukkitRunnable {
   protected boolean recalculating = false;
   protected boolean finished = false;
 
-  public AbstractNavigateTask(final @NotNull Location targetLocation, final @NotNull AStartPathFinder pathFinder) {
+  public AbstractNavigateTask(final @NotNull Location targetLocation, final @NotNull AStarPathFinder pathFinder) {
     this.targetLocation = targetLocation;
     this.pathFinder = pathFinder;
   }

@@ -5,10 +5,11 @@ import fr.dreamin.dreamapi.api.lang.model.LangEntry;
 import fr.dreamin.dreamapi.api.lang.model.LangFile;
 import fr.dreamin.dreamapi.api.lang.service.LangService;
 import fr.dreamin.dreamapi.api.gui.model.GuiInterface;
+import fr.dreamin.dreamapi.core.gui.adapter.GuiItemAdapter;
+import fr.dreamin.dreamapi.core.gui.item.ItemRegistryGUI;
 import fr.dreamin.dreamapi.core.gui.item.NextItem;
 import fr.dreamin.dreamapi.core.gui.item.PreviousItem;
 import fr.dreamin.dreamapi.core.item.builder.ItemBuilder;
-import fr.dreamin.dreamapi.core.item.ui.ItemRegistryGUI;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Material;
@@ -63,16 +64,14 @@ public final class LangFileGUI extends GuiInterface {
   public Gui guiUpper(@NotNull Player player) {
     return Gui.builder()
       .setStructure(3, 1, "X D #")
-      .addIngredient('X', new ItemBuilder(Material.PAPER)
+      .addIngredient('X', GuiItemAdapter.toGuiItem(new ItemBuilder(Material.PAPER)
         .setName(Component.text(search))
-        .setHideToolType(true)
-        .toGuiItem())
+        .setHideToolType(true)))
       .addIngredient('#', new AbstractItem() {
         @Override
         public @NotNull ItemProvider getItemProvider(@NotNull Player player) {
-          return new ItemBuilder(Material.RED_TERRACOTTA)
-            .setName(Component.text("Reset search", NamedTextColor.RED))
-            .toGuiItem();
+          return GuiItemAdapter.toGuiItem(new ItemBuilder(Material.RED_TERRACOTTA)
+            .setName(Component.text("Reset search", NamedTextColor.RED)));
         }
 
         @Override
@@ -156,11 +155,9 @@ public final class LangFileGUI extends GuiInterface {
 
       rs.add(
         Item.builder()
-          .setItemProvider(new ItemBuilder(Material.PAPER)
+          .setItemProvider(GuiItemAdapter.toGuiItem(new ItemBuilder(Material.PAPER)
             .setName(Component.text(langEntry.key))
-            .setLore(lore)
-            .toGuiItem()
-          )
+            .setLore(lore)))
           .addClickHandler((item, click) -> {
             click.player().sendMessage(Component.translatable(langEntry.key));
           })

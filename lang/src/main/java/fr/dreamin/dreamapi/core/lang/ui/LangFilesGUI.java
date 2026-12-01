@@ -3,10 +3,11 @@ package fr.dreamin.dreamapi.core.lang.ui;
 import fr.dreamin.dreamapi.api.DreamAPI;
 import fr.dreamin.dreamapi.api.lang.service.LangService;
 import fr.dreamin.dreamapi.api.gui.model.GuiInterface;
+import fr.dreamin.dreamapi.core.gui.adapter.GuiItemAdapter;
+import fr.dreamin.dreamapi.core.gui.item.ItemRegistryGUI;
 import fr.dreamin.dreamapi.core.gui.item.NextItem;
 import fr.dreamin.dreamapi.core.gui.item.PreviousItem;
 import fr.dreamin.dreamapi.core.item.builder.ItemBuilder;
-import fr.dreamin.dreamapi.core.item.ui.ItemRegistryGUI;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Material;
@@ -59,16 +60,14 @@ public final class LangFilesGUI extends GuiInterface {
   public Gui guiUpper(@NotNull Player player) {
     return Gui.builder()
       .setStructure(3, 1, "X D #")
-      .addIngredient('X', new ItemBuilder(Material.PAPER)
+      .addIngredient('X', GuiItemAdapter.toGuiItem(new ItemBuilder(Material.PAPER)
         .setName(Component.text(search))
-        .setHideToolType(true)
-        .toGuiItem())
+        .setHideToolType(true)))
       .addIngredient('#', new AbstractItem() {
         @Override
         public @NotNull ItemProvider getItemProvider(@NotNull Player player) {
-          return new ItemBuilder(Material.RED_TERRACOTTA)
-            .setName(Component.text("Reset search", NamedTextColor.RED))
-            .toGuiItem();
+          return GuiItemAdapter.toGuiItem(new ItemBuilder(Material.RED_TERRACOTTA)
+            .setName(Component.text("Reset search", NamedTextColor.RED)));
         }
 
         @Override
@@ -143,7 +142,7 @@ public final class LangFilesGUI extends GuiInterface {
 
       rs.add(
         Item.builder()
-          .setItemProvider(new ItemBuilder(Material.BOOK)
+          .setItemProvider(GuiItemAdapter.toGuiItem(new ItemBuilder(Material.BOOK)
             .setName(Component.text(lang))
             .setLore(
               List.of(
@@ -165,9 +164,7 @@ public final class LangFilesGUI extends GuiInterface {
                 Component.text("Translations: ", NamedTextColor.DARK_GRAY)
                   .append(Component.text(String.valueOf(translationCount), NamedTextColor.WHITE))
               )
-            )
-            .toGuiItem()
-          )
+            )))
           .addClickHandler((item, click) -> {
             new LangFileGUI(langFile).open(click.player());
           })

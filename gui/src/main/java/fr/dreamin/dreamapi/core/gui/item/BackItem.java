@@ -1,6 +1,7 @@
 package fr.dreamin.dreamapi.core.gui.item;
 
 import fr.dreamin.dreamapi.api.gui.model.GuiInterface;
+import fr.dreamin.dreamapi.core.gui.adapter.GuiItemAdapter;
 import fr.dreamin.dreamapi.core.item.builder.ItemBuilder;
 import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.Component;
@@ -19,9 +20,8 @@ public class BackItem extends AbstractItem {
 
   @Override
   public @NotNull ItemProvider getItemProvider(@NotNull Player player1) {
-    return new ItemBuilder(Material.OAK_DOOR)
-      .setName(Component.translatable("Retour en arrière"))
-      .toGuiItem();
+    return GuiItemAdapter.toGuiItem(new ItemBuilder(Material.OAK_DOOR)
+      .setName(Component.translatable("Retour en arrière")));
   }
 
   @Override

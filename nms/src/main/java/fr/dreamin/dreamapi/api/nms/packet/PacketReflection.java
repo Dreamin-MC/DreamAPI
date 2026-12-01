@@ -1,6 +1,5 @@
 package fr.dreamin.dreamapi.api.nms.packet;
 
-import fr.dreamin.dreamapi.api.worldborder.model.WorldBorderAction;
 import io.netty.channel.Channel;
 import lombok.experimental.UtilityClass;
 import org.bukkit.Bukkit;
@@ -69,13 +68,6 @@ public class PacketReflection {
   private static Class<?> packetClass;
 
   private static Class<?> worldBorderClass;
-  private static Class<?> packetWorldBorderClass;
-  private static Class<?> packetWorldBorderCenterClass;
-  private static Class<?> packetWorldBorderSizeClass;
-  private static Class<?> packetWorldBorderLerpClass;
-  private static Class<?> packetWorldBorderWarningDelayClass;
-  private static Class<?> packetWorldBorderWarningDistanceClass;
-
   private static Class<?> packetMetadataClass;
   private static Class<?> packetTeamClass;
   private static Class<?> packetTeamParamsClass;
@@ -87,12 +79,6 @@ public class PacketReflection {
   private static Class<?> packetPlayerInfoUpdateActionClass;
 
   private static Constructor<?> packetMetadataConstructor;
-  private static Constructor<?> packetWorldBorderConstructor;
-  private static Constructor<?> packetWorldBorderCenterConstructor;
-  private static Constructor<?> packetWorldBorderSizeConstructor;
-  private static Constructor<?> packetWorldBorderLerpConstructor;
-  private static Constructor<?> packetWorldBorderWarningDelayConstructor;
-  private static Constructor<?> packetWorldBorderWarningDistanceConstructor;
   private static Field packetMetadataEntityIdField;
   private static Field packetMetadataItemsField;
 
@@ -203,6 +189,7 @@ public class PacketReflection {
 
   public static synchronized void initialize() {
     if (initialized) return;
+    if (Bukkit.getServer() == null) return;
 
     try {
       loadClasses();
@@ -234,12 +221,6 @@ public class PacketReflection {
     packetClass = Class.forName(PacketConstants.NMS_PACKET);
 
     worldBorderClass = Class.forName(PacketConstants.NMS_WORLD_BORDER);
-    packetWorldBorderClass = Class.forName(PacketConstants.NMS_PACKET_WORLD_BORDER);
-    packetWorldBorderCenterClass = Class.forName(PacketConstants.NMS_PACKET_WORLD_BORDER_CENTER);
-    packetWorldBorderSizeClass = Class.forName(PacketConstants.NMS_PACKET_WORLD_BORDER_SIZE);
-    packetWorldBorderLerpClass = Class.forName(PacketConstants.NMS_PACKET_WORLD_BORDER_LERP_SIZE);
-    packetWorldBorderWarningDelayClass = Class.forName(PacketConstants.NMS_PACKET_WORLD_BORDER_WARNING_DELAY);
-    packetWorldBorderWarningDistanceClass = Class.forName(PacketConstants.NMS_PACKET_WORLD_BORDER_WARNING_DISTANCE);
 
     packetMetadataClass = Class.forName(PacketConstants.NMS_PACKET_METADATA);
     packetTeamClass = Class.forName(PacketConstants.NMS_PACKET_TEAM);
@@ -353,13 +334,6 @@ public class PacketReflection {
   private static void loadConstructors() throws NoSuchMethodException {
     // Packets
     worldBorderConstructor = getAccessibleConstructor(worldBorderClass);
-
-    packetWorldBorderConstructor = getAccessibleConstructor(packetWorldBorderClass, worldBorderClass);
-    packetWorldBorderCenterConstructor = getAccessibleConstructor(packetWorldBorderCenterClass, worldBorderClass);
-    packetWorldBorderSizeConstructor = getAccessibleConstructor(packetWorldBorderSizeClass, worldBorderClass);
-    packetWorldBorderLerpConstructor = getOptionalAccessibleConstructor(packetWorldBorderLerpClass, worldBorderClass);
-    packetWorldBorderWarningDelayConstructor = getAccessibleConstructor(packetWorldBorderWarningDelayClass, worldBorderClass);
-    packetWorldBorderWarningDistanceConstructor = getAccessibleConstructor(packetWorldBorderWarningDistanceClass, worldBorderClass);
 
     packetMetadataConstructor = getAccessibleConstructor(packetMetadataClass, int.class, List.class);
     packetTeamConstructor = getAccessibleConstructor(packetTeamClass,
@@ -735,21 +709,6 @@ public class PacketReflection {
     } catch (ReflectiveOperationException e) {
       throw new RuntimeException("Failed to lerp world border size", e);
     }
-  }
-
-  public static @NotNull Object createWorldBorderPacket(final @NotNull Object worldBorder, final @NotNull WorldBorderAction action)
-    throws ReflectiveOperationException {
-    ensureInitialized();
-    return switch (action) {
-      case INITIALIZE -> packetWorldBorderConstructor.newInstance(worldBorder);
-      case LERP_SIZE -> (packetWorldBorderLerpConstructor == null
-        ? packetWorldBorderSizeConstructor
-        : packetWorldBorderLerpConstructor).newInstance(worldBorder);
-      case SET_CENTER -> packetWorldBorderCenterConstructor.newInstance(worldBorder);
-      case SET_SIZE -> packetWorldBorderSizeConstructor.newInstance(worldBorder);
-      case SET_WARNING_BLOCKS -> packetWorldBorderWarningDistanceConstructor.newInstance(worldBorder);
-      case SET_WARNING_TIME -> packetWorldBorderWarningDelayConstructor.newInstance(worldBorder);
-    };
   }
 
   public static void sendPacket(final @NotNull Player player, final @NotNull Object packet) throws ReflectiveOperationException {

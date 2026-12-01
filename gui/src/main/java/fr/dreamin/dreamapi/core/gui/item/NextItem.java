@@ -1,5 +1,6 @@
 package fr.dreamin.dreamapi.core.gui.item;
 
+import fr.dreamin.dreamapi.core.gui.adapter.GuiItemAdapter;
 import fr.dreamin.dreamapi.core.item.builder.ItemBuilder;
 import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.Component;
@@ -22,8 +23,8 @@ public class NextItem extends AbstractPagedGuiBoundItem {
 
   @Override
   public @NotNull ItemProvider getItemProvider(@NotNull Player player1) {
-    if (hasNextPage()) return new ItemBuilder(Material.ARROW).setName(Component.text("Suivant")).toGuiItem();
-    return new ItemBuilder(material).toGuiItem();
+    if (hasNextPage()) return GuiItemAdapter.toGuiItem(new ItemBuilder(Material.ARROW).setName(Component.text("Suivant")));
+    return GuiItemAdapter.toGuiItem(new ItemBuilder(material));
   }
 
   @Override

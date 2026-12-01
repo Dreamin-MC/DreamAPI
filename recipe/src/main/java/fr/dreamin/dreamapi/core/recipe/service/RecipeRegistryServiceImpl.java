@@ -14,6 +14,7 @@ import fr.dreamin.dreamapi.core.recipe.event.*;
 import fr.dreamin.dreamapi.api.recipe.storage.RecipeStorageService;
 import fr.dreamin.dreamapi.core.recipe.impl.RecipeRegistryImpl;
 import fr.dreamin.dreamapi.core.item.builder.ItemBuilder;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Keyed;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -25,14 +26,23 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 @DreamAutoService(RecipeRegistryService.class)
 public final class RecipeRegistryServiceImpl implements RecipeRegistryService, DreamService, Listener {
 
-  private final Map<String, CustomRecipe> recipes = new HashMap<>();
-  private final RecipeRegistry registry = new RecipeRegistryImpl();
+  private final Map<String, CustomRecipe> recipes = new ConcurrentHashMap<>();
+  private final RecipeRegistry registry;
 
   private RecipeStorageService storage;
+
+  public RecipeRegistryServiceImpl() {
+    this(new RecipeRegistryImpl());
+  }
+
+  public RecipeRegistryServiceImpl(final @NotNull RecipeRegistry registry) {
+    this.registry = Objects.requireNonNull(registry, "registry");
+  }
 
   // ###############################################################
   // -------------------------- METHODS ----------------------------
@@ -176,9 +186,8 @@ public final class RecipeRegistryServiceImpl implements RecipeRegistryService, D
 
     final var condition = testCondition(recipe, player, event.getView(), craftingType);
     if (!condition.allowed()) {
-      var lore = recipe.getResult().lore();
-      if (lore == null) lore = new ArrayList<>();
-
+      final var existingLore = recipe.getResult().lore();
+      final var lore = existingLore != null ? new ArrayList<Component>(existingLore) : new ArrayList<Component>();
       lore.addAll(condition.message());
 
       event.getInventory().setResult(
@@ -252,9 +261,9 @@ public final class RecipeRegistryServiceImpl implements RecipeRegistryService, D
     if (recipe == null) return;
 
     final var condition = testCondition(recipe, player, event.getView(), RecipeCraftingType.SMITHING);
-    if (condition.allowed()) {
-      var lore = recipe.getResult().lore();
-      if (lore == null) lore = new ArrayList<>();
+    if (!condition.allowed()) {
+      final var existingLore = recipe.getResult().lore();
+      final var lore = existingLore != null ? new ArrayList<Component>(existingLore) : new ArrayList<Component>();
       lore.addAll(condition.message());
       event.setResult(new ItemBuilder(recipe.getResult()).setLore(lore).build());
       return;

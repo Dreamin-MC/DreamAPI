@@ -71,7 +71,7 @@ public final class NavigateServiceImpl implements DreamService, NavigateService 
     // Capture block locations on main thread before going async (Bukkit API is not thread-safe)
     final var startBlock = start.getBlock().getLocation();
     final var endBlock = end.getBlock().getLocation();
-    final var finder = new AStartPathFinder(safeMode, allowedMaterials, ignoredMaterials);
+    final var finder = new AStarPathFinder(safeMode, allowedMaterials, ignoredMaterials);
 
     return Bukkit.getScheduler().runTaskAsynchronously(DreamAPI.getAPI().plugin(), () -> {
       final var path = finder.findPath(startBlock, endBlock);

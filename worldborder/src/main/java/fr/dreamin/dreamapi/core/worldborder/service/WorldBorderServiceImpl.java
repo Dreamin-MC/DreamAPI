@@ -17,6 +17,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityRegainHealthEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
@@ -284,6 +285,13 @@ public final class WorldBorderServiceImpl implements WorldBorderService, DreamSe
 
     final var projectedHealth = Math.min(getMaxHealth(player), player.getHealth() + event.getAmount());
     applyHealthOverlay(player, projectedHealth);
+  }
+
+  @EventHandler(priority = EventPriority.MONITOR)
+  private void onPlayerQuit(final @NotNull PlayerQuitEvent event) {
+    final var player = event.getPlayer();
+    stopPulseForPlayer(player, false);
+    this.healthOverlayWarningCache.remove(player.getUniqueId());
   }
 
   // ###############################################################

@@ -23,6 +23,7 @@ import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -372,15 +373,18 @@ public class ItemBuilder {
   }
 
   public ItemBuilder setHeadFromBase64(final @NotNull String base64) {
-    final var key = String.format("bas64:%s", base64.hashCode());
+    if (base64.isBlank()) return this;
+
+    final var key = "base64:" + base64;
     var profile = PROFILE_CACHE.getIfPresent(key);
 
     if (profile == null) {
-      profile = Bukkit.createProfile(UUID.randomUUID());
+      final var uuid = UUID.nameUUIDFromBytes(base64.getBytes(StandardCharsets.UTF_8));
+      profile = Bukkit.createProfile(uuid);
+      profile.setProperty(new ProfileProperty("textures", base64));
       PROFILE_CACHE.put(key, profile);
     }
 
-    profile.setProperty(new ProfileProperty("textures", base64));
     return setSkullProfile(profile);
   }
 
@@ -726,31 +730,15 @@ public class ItemBuilder {
     return this.is.clone();
   }
 
+  public ItemStack buildDirect() {
+    this.is.setItemMeta(this.itemMeta);
+    return this.is;
+  }
+
   public ItemBuilder copy(final @NotNull Consumer<ItemBuilder> modifier) {
     final var clone = clone();
     modifier.accept(clone);
     return clone;
-  }
-
-  public xyz.xenondevs.invui.item.ItemBuilder toGuiItem() {
-    final var meta = this.itemMeta;
-    this.is.setItemMeta(meta);
-
-    final var item = new xyz.xenondevs.invui.item.ItemBuilder(this.is.clone());
-
-    if (meta == null) return item;
-
-    final var name = meta.displayName() != null ? meta.displayName() : (meta.customName() != null ? meta.customName() : meta.itemName());
-
-    if (meta instanceof SkullMeta skullMeta && skullMeta.customName() != null)
-      item.setCustomName(Objects.requireNonNull(skullMeta.customName()));
-    else if (name != null)
-      item.setName(name);
-
-    if (meta.lore() != null && meta.hasLore())
-      item.setLore(Objects.requireNonNull(meta.lore()));
-
-    return item;
   }
 
   @Override

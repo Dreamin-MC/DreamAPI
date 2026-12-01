@@ -11,6 +11,7 @@ import fr.dreamin.dreamapi.core.recipe.ui.vanilla.CraftingVanillaGUI;
 import fr.dreamin.dreamapi.core.recipe.ui.vanilla.FurnaceVanillaGUI;
 import fr.dreamin.dreamapi.core.recipe.ui.vanilla.SmithingVanillaGUI;
 import fr.dreamin.dreamapi.api.gui.model.GuiInterface;
+import fr.dreamin.dreamapi.core.gui.adapter.GuiItemAdapter;
 import fr.dreamin.dreamapi.core.gui.item.NextItem;
 import fr.dreamin.dreamapi.core.gui.item.PreviousItem;
 import fr.dreamin.dreamapi.core.item.builder.ItemBuilder;
@@ -81,7 +82,7 @@ public final class RecipeListGUI extends GuiInterface {
 
         @Override
         public @NotNull ItemProvider getItemProvider(@NotNull Player player) {
-          return new ItemBuilder(recipe.getResult())
+          return GuiItemAdapter.toGuiItem(new ItemBuilder(recipe.getResult())
             .setName(Component.text(recipe.getKey(), NamedTextColor.GOLD))
             .setLore(
               Component.empty(),
@@ -93,8 +94,7 @@ public final class RecipeListGUI extends GuiInterface {
               Component.text("Left-click: Fake preview", NamedTextColor.DARK_GRAY),
               Component.text("Right-click: Vanilla preview", NamedTextColor.DARK_GRAY),
               Component.empty()
-            )
-            .toGuiItem();
+            ));
         }
 
         @Override

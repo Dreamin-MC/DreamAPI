@@ -1,5 +1,6 @@
 package fr.dreamin.dreamapi.core.gui.visualizer;
 
+import fr.dreamin.dreamapi.core.gui.adapter.GuiItemAdapter;
 import fr.dreamin.dreamapi.core.item.builder.ItemBuilder;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
@@ -27,7 +28,7 @@ public final class InventoryVisualizerHelper {
   public static Function<@Nullable ItemStack, @Nullable ItemProvider> glintVisualizer() {
     return stack -> {
       if (stack == null || stack.isEmpty()) return null;
-      return new ItemBuilder(stack).setEnchantGlint(true).toGuiItem();
+      return GuiItemAdapter.toGuiItem(new ItemBuilder(stack).setEnchantGlint(true));
     };
   }
 
@@ -42,7 +43,7 @@ public final class InventoryVisualizerHelper {
   ) {
     return stack -> {
       if (stack == null || stack.isEmpty())
-        return new ItemBuilder(placeholder).toGuiItem();
+        return GuiItemAdapter.toGuiItem(new ItemBuilder(placeholder));
       return null;
     };
   }
@@ -75,7 +76,7 @@ public final class InventoryVisualizerHelper {
   ) {
     return stack -> {
       if (condition.apply(stack))
-        return new ItemBuilder(placeholder.apply(stack)).toGuiItem();
+        return GuiItemAdapter.toGuiItem(placeholder.apply(stack));
       return null; // Keep normal rendering
     };
   }
@@ -112,7 +113,7 @@ public final class InventoryVisualizerHelper {
   ) {
     return stack -> {
       if (stack != null && !stack.isEmpty() && predicate.apply(stack))
-        return new ItemBuilder(stack).setEnchantGlint(true).toGuiItem();
+        return GuiItemAdapter.toGuiItem(new ItemBuilder(stack).setEnchantGlint(true));
       return null;
     };
   }
@@ -125,7 +126,7 @@ public final class InventoryVisualizerHelper {
   public static Function<@Nullable ItemStack, @Nullable ItemProvider> removeEnchantmentGlint() {
     return stack -> {
       if (stack == null || stack.isEmpty()) return null;
-      return new ItemBuilder(stack).setEnchantGlint(false).toGuiItem();
+      return GuiItemAdapter.toGuiItem(new ItemBuilder(stack).setEnchantGlint(false));
     };
   }
 }

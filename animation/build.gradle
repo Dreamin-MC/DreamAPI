@@ -5,4 +5,5 @@ dependencies {
 
   api("com.fasterxml.jackson.core:jackson-databind:$jacksonVersion")
   compileOnly("com.ticxo.modelengine:ModelEngine:$modelEngineVersion")
+  testImplementation("com.ticxo.modelengine:ModelEngine:$modelEngineVersion")
 }

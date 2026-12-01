@@ -107,7 +107,7 @@ public final class ItemDisplayNavigationTask extends AbstractNavigateTask {
                                    final int spacing, final boolean facePlayer,
                                    final @Nullable ItemStack startItem, final @Nullable ItemStack middleItem, final @Nullable ItemStack endItem,
                                    final @Nullable Consumer<ItemDisplay> animator) {
-    super(targetLocation, new AStartPathFinder(safeMode, allowedMaterials, ignoredMaterials));
+    super(targetLocation, new AStarPathFinder(safeMode, allowedMaterials, ignoredMaterials));
     this.player = player;
     this.recalcMinDistance = recalcMinDistance;
     this.displayRadius = displayRadius;
@@ -139,8 +139,8 @@ public final class ItemDisplayNavigationTask extends AbstractNavigateTask {
             final var loc = this.currentPath.get(idx);
             final var nextLoc = this.currentPath.get(nextIdx);
             final var dispLoc = display.getLocation();
-            dispLoc.setYaw(AStartPathFinder.getYaw(loc, nextLoc));
-            dispLoc.setPitch(AStartPathFinder.getPitch(loc, nextLoc));
+            dispLoc.setYaw(AStarPathFinder.getYaw(loc, nextLoc));
+            dispLoc.setPitch(AStarPathFinder.getPitch(loc, nextLoc));
             display.teleport(dispLoc);
           } else {
             final var prevIdx = this.plannedDisplayIndices.lower(idx);
@@ -148,8 +148,8 @@ public final class ItemDisplayNavigationTask extends AbstractNavigateTask {
               final var loc = this.currentPath.get(idx);
               final var prevLoc = this.currentPath.get(prevIdx);
               final var dispLoc = display.getLocation();
-              dispLoc.setYaw(AStartPathFinder.getYaw(prevLoc, loc));
-              dispLoc.setPitch(AStartPathFinder.getPitch(prevLoc, loc));
+              dispLoc.setYaw(AStarPathFinder.getYaw(prevLoc, loc));
+              dispLoc.setPitch(AStarPathFinder.getPitch(prevLoc, loc));
               display.teleport(dispLoc);
             }
           }
@@ -374,14 +374,14 @@ public final class ItemDisplayNavigationTask extends AbstractNavigateTask {
           final var nextDisplayIdx = getNextDisplayIndex(i, this.currentPath.size());
           if (nextDisplayIdx != -1) {
             final var nextLoc = this.currentPath.get(nextDisplayIdx);
-            spawnLoc.setYaw(AStartPathFinder.getYaw(loc, nextLoc));
-            spawnLoc.setPitch(AStartPathFinder.getPitch(loc, nextLoc));
+            spawnLoc.setYaw(AStarPathFinder.getYaw(loc, nextLoc));
+            spawnLoc.setPitch(AStarPathFinder.getPitch(loc, nextLoc));
           } else {
             final var prevDisplayIdx = this.plannedDisplayIndices.lower(i);
             if (prevDisplayIdx != null) {
               final var prevLoc = this.currentPath.get(prevDisplayIdx);
-              spawnLoc.setYaw(AStartPathFinder.getYaw(prevLoc, loc));
-              spawnLoc.setPitch(AStartPathFinder.getPitch(prevLoc, loc));
+              spawnLoc.setYaw(AStarPathFinder.getYaw(prevLoc, loc));
+              spawnLoc.setPitch(AStarPathFinder.getPitch(prevLoc, loc));
             }
           }
 

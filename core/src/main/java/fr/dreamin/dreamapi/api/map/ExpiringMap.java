@@ -8,6 +8,7 @@ import com.github.benmanes.caffeine.cache.Scheduler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
@@ -16,6 +17,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 
 /**
@@ -39,6 +43,8 @@ public final class ExpiringMap<K, V> {
     return thread;
   });
 
+  private final @NotNull Duration cleanupInterval;
+  private final @Nullable ScheduledFuture<?> cleanupTask;
   private final Cache<K, ExpiringEntry<V>> cache;
   private final ConcurrentHashMap<K, ExpiringEntry<V>> trackedEntries = new ConcurrentHashMap<>();
 
@@ -66,6 +72,15 @@ public final class ExpiringMap<K, V> {
   }
 
   /**
+   * Creates an ExpiringMap with a default cleanup interval of 500 ms and an expiry listener.
+   *
+   * @param expiryListener called with (key, value) when an entry expires; may be {@code null}
+   */
+  public ExpiringMap(@Nullable BiConsumer<K, V> expiryListener) {
+    this(Duration.ofMillis(500), expiryListener);
+  }
+
+  /**
    * Creates an ExpiringMap with a custom cleanup interval and an expiry listener.
    *
    * @param cleanupInterval how often expired entries are purged
@@ -75,6 +90,7 @@ public final class ExpiringMap<K, V> {
     if (cleanupInterval.isNegative() || cleanupInterval.isZero())
       throw new IllegalArgumentException("Cleanup interval must be positive");
 
+    this.cleanupInterval = cleanupInterval;
     this.expiryListener = expiryListener;
     this.cache = Caffeine.newBuilder()
       .scheduler(Scheduler.forScheduledExecutorService(SHARED_SCHEDULER))
@@ -97,15 +113,34 @@ public final class ExpiringMap<K, V> {
       })
       .removalListener((final @Nullable K key, final @Nullable ExpiringEntry<V> value, final @NotNull RemovalCause cause) -> {
         if (cause == RemovalCause.EXPIRED && key != null && value != null) {
-          final var tracked = this.trackedEntries.remove(key);
-          if (tracked != null) {
+          if (this.trackedEntries.remove(key, value)) {
             final var listener = this.expiryListener;
-            if (listener != null)
-              listener.accept(key, value.value());
+            if (listener != null) {
+              try {
+                listener.accept(key, value.value());
+              } catch (final Throwable ignored) {
+              }
+            }
           }
         }
       })
       .build();
+
+    final var intervalMs = Math.max(1, cleanupInterval.toMillis());
+    final var mapRef = new WeakReference<>(this);
+    final var futureRef = new AtomicReference<ScheduledFuture<?>>();
+    final var scheduled = SHARED_SCHEDULER.scheduleWithFixedDelay(() -> {
+      final var map = mapRef.get();
+      if (map != null)
+        map.cleanupExpiredNow();
+      else {
+        final var task = futureRef.get();
+        if (task != null)
+          task.cancel(false);
+      }
+    }, intervalMs, intervalMs, TimeUnit.MILLISECONDS);
+    futureRef.set(scheduled);
+    this.cleanupTask = scheduled;
   }
 
   // -------------------------------------------------------------------------
@@ -132,14 +167,48 @@ public final class ExpiringMap<K, V> {
   /**
    * Inserts the entry only if {@code key} is not already present (or has expired).
    *
+   * @param key      the key
+   * @param value    the value
+   * @param duration how long before the entry expires (must be positive)
    * @return the existing (non-expired) value, or {@code null} if the entry was inserted
    */
   public @Nullable V putIfAbsent(@NotNull K key, @NotNull V value, @NotNull Duration duration) {
-    final var existing = get(key);
-    if (existing != null)
-      return existing;
+    if (duration.isNegative() || duration.isZero())
+      throw new IllegalArgumentException("Duration must be positive");
 
-    put(key, value, duration);
+    final var now = System.currentTimeMillis();
+    final var expireAt = now + duration.toMillis();
+    final var newEntry = new ExpiringEntry<>(value, duration, expireAt);
+    final var existingRef = new AtomicReference<ExpiringEntry<V>>();
+    final var expiredRef = new AtomicReference<ExpiringEntry<V>>();
+
+    this.trackedEntries.compute(key, (_, current) -> {
+      if (current != null && current.expireAtMillis() > now) {
+        existingRef.set(current);
+        return current;
+      }
+      if (current != null)
+        expiredRef.set(current);
+      return newEntry;
+    });
+
+    final var existing = existingRef.get();
+    if (existing != null)
+      return existing.value();
+
+    this.cache.put(key, newEntry);
+
+    final var expired = expiredRef.get();
+    if (expired != null) {
+      final var listener = this.expiryListener;
+      if (listener != null) {
+        try {
+          listener.accept(key, expired.value());
+        } catch (final Throwable ignored) {
+        }
+      }
+    }
+
     return null;
   }
 
@@ -154,23 +223,35 @@ public final class ExpiringMap<K, V> {
     final var entry = this.cache.getIfPresent(key);
     if (entry == null) {
       final var tracked = this.trackedEntries.get(key);
-      if (tracked != null && tracked.expireAtMillis() <= now) {
+      if (tracked == null)
+        return null;
+
+      if (tracked.expireAtMillis() <= now) {
         if (this.trackedEntries.remove(key, tracked)) {
           this.cache.asMap().remove(key);
           final var listener = this.expiryListener;
-          if (listener != null)
-            listener.accept(key, tracked.value());
+          if (listener != null) {
+            try {
+              listener.accept(key, tracked.value());
+            } catch (final Throwable ignored) {
+            }
+          }
         }
+        return null;
       }
-      return null;
+      return tracked.value();
     }
 
     if (entry.expireAtMillis() <= now) {
       if (this.trackedEntries.remove(key, entry)) {
         this.cache.asMap().remove(key);
         final var listener = this.expiryListener;
-        if (listener != null)
-          listener.accept(key, entry.value());
+        if (listener != null) {
+          try {
+            listener.accept(key, entry.value());
+          } catch (final Throwable ignored) {
+          }
+        }
       }
       return null;
     }
@@ -233,6 +314,15 @@ public final class ExpiringMap<K, V> {
   public int size() {
     cleanupExpiredNow();
     return this.trackedEntries.size();
+  }
+
+  /**
+   * Returns the interval at which expired entries are purged.
+   *
+   * @return the cleanup interval
+   */
+  public @NotNull Duration getCleanupInterval() {
+    return this.cleanupInterval;
   }
 
   /**
@@ -299,8 +389,12 @@ public final class ExpiringMap<K, V> {
         if (this.trackedEntries.remove(entry.getKey(), entry.getValue())) {
           this.cache.asMap().remove(entry.getKey());
           final var listener = this.expiryListener;
-          if (listener != null)
-            listener.accept(entry.getKey(), entry.getValue().value());
+          if (listener != null) {
+            try {
+              listener.accept(entry.getKey(), entry.getValue().value());
+            } catch (final Throwable ignored) {
+            }
+          }
         }
       }
     }
@@ -320,9 +414,11 @@ public final class ExpiringMap<K, V> {
 
   /**
    * Shuts down the local cache entries and performs immediate maintenance.
-   * The shared background daemon continues running for remaining maps.
+   * Cancels the periodic cleanup task. The shared background daemon continues running for remaining maps.
    */
   public void shutdown() {
+    if (this.cleanupTask != null)
+      this.cleanupTask.cancel(false);
     this.trackedEntries.clear();
     this.cache.invalidateAll();
     this.cache.cleanUp();

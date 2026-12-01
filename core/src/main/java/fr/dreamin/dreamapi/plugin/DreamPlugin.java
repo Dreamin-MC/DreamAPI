@@ -125,10 +125,10 @@ public abstract class DreamPlugin extends JavaPlugin {
     loadServices();
     serviceManager.process();
 
-    if (isClassPresent("fr.dreamin.dreamapi.core.service.ui.DreamServiceInspector")
+    if (isClassPresent("fr.dreamin.dreamapi.core.gui.service.DreamServiceInspector")
       && isClassPresent("xyz.xenondevs.invui.gui.Gui")) {
       try {
-        final var cls = Class.forName("fr.dreamin.dreamapi.core.service.ui.DreamServiceInspector", false, getClass().getClassLoader());
+        final var cls = Class.forName("fr.dreamin.dreamapi.core.gui.service.DreamServiceInspector", false, getClass().getClassLoader());
         this.serviceInspector = cls.getDeclaredConstructor(Plugin.class, ServiceAnnotationProcessor.class)
           .newInstance(this, serviceManager);
       } catch (Throwable t) {
@@ -413,7 +413,7 @@ public abstract class DreamPlugin extends JavaPlugin {
 
     if (this.itemRegistryCmd
       && isClassPresent("fr.dreamin.dreamapi.core.item.service.ItemRegistryServiceImpl")
-      && isClassPresent("fr.dreamin.dreamapi.core.item.ui.ItemRegistryGUI")) {
+      && isClassPresent("fr.dreamin.dreamapi.core.gui.item.ItemRegistryGUI")) {
       loadOptionalCommand(new String[]{
         "fr.dreamin.dreamapi.core.item.cmd.ItemRegistryCmd"
       }, () ->
@@ -467,7 +467,7 @@ public abstract class DreamPlugin extends JavaPlugin {
       loadOptionalCommand(new String[]{
         "fr.dreamin.dreamapi.core.worldborder.cmd.WorldBorderCmd"
       }, () -> {
-        ensureServiceLoadedByName("fr.dreamin.dreamapi.core.world.impl.WorldServiceImpl");
+        ensureServiceLoadedByName("fr.dreamin.dreamapi.core.world.service.WorldServiceImpl");
         ensureServiceLoadedByName("fr.dreamin.dreamapi.core.worldborder.service.WorldBorderServiceImpl");
       });
     }
@@ -494,9 +494,8 @@ public abstract class DreamPlugin extends JavaPlugin {
       "fr.dreamin.dreamapi.core.recipe.service.RecipeCategoryRegistryServiceImpl",
       "fr.dreamin.dreamapi.core.item.service.ItemRegistryServiceImpl",
       "fr.dreamin.dreamapi.core.animation.service.AnimationServiceImpl",
-      "fr.dreamin.dreamapi.core.world.impl.WorldServiceImpl",
+      "fr.dreamin.dreamapi.core.world.service.WorldServiceImpl",
       "fr.dreamin.dreamapi.core.time.day.impl.DayCycleServiceImpl",
-      "fr.dreamin.dreamapi.core.team.TeamServiceImpl",
       "fr.dreamin.dreamapi.core.nms.visual.service.VisualServiceImpl",
       "fr.dreamin.dreamapi.core.glowing.service.GlowingServiceImpl",
       "fr.dreamin.dreamapi.core.cuboid.service.CuboidServiceImpl",
@@ -520,9 +519,8 @@ public abstract class DreamPlugin extends JavaPlugin {
     ),
 
     LoadMode.GAMEPLAY, Set.of(
-      "fr.dreamin.dreamapi.core.world.impl.WorldServiceImpl",
-      "fr.dreamin.dreamapi.core.time.day.impl.DayCycleServiceImpl",
-      "fr.dreamin.dreamapi.core.team.TeamServiceImpl"
+      "fr.dreamin.dreamapi.core.world.service.WorldServiceImpl",
+      "fr.dreamin.dreamapi.core.time.day.impl.DayCycleServiceImpl"
     ),
 
     LoadMode.VISUAL, Set.of(

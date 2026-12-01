@@ -4,7 +4,7 @@ import cloud.commandframework.annotations.CommandDescription;
 import cloud.commandframework.annotations.CommandMethod;
 import cloud.commandframework.annotations.CommandPermission;
 import fr.dreamin.dreamapi.api.cmd.DreamCmd;
-import fr.dreamin.dreamapi.api.interpolation.InterpolationType;
+import fr.dreamin.dreamapi.api.util.math.InterpolationType;
 import fr.dreamin.dreamapi.core.particle.model.*;
 import org.bukkit.Color;
 import org.bukkit.Particle;
@@ -30,14 +30,14 @@ public final class ParticleCmd {
     var options = ParticleShape.ParticleOptions.ofColor(Color.RED)
       .count(1);
 
-    final var shape = ParticleForms.tornado(4.5, 4, 7,60);
+    final var shape = ParticleShapes.tornado(4.5, 4, 7,60);
     final var cicrlce = ParticleShapes.circle(4, 60);
 
     ParticleShapeMorph.create()
       .particle(Particle.DUST)
       .options(options)
       .path(path)
-      .fromShape(ParticleForms.heart(4.0, 60))
+      .fromShape(ParticleShapes.heart(4.0, 60))
       .toShape(shape)
       .duration(20*6)
       .loop(true)
@@ -67,7 +67,7 @@ public final class ParticleCmd {
     final var startLoc = player.getLocation().add(0, 1, 0);
     final var endLoc = player.getLocation().add(0, 1, 0);
 
-    final var shape = ParticleForms.tornado(2.5, 1.5, 17,100);
+    final var shape = ParticleShapes.tornado(2.5, 1.5, 17,100);
 
     var path = ParticlePath.between(startLoc, endLoc)
       .ease(InterpolationType.EASE_IN_OUT);
@@ -100,8 +100,8 @@ public final class ParticleCmd {
 
     // 1. Définir les formes
     final var circle = ParticleShapes.circle(5, 100);
-    final var sphere = ParticleForms.hollowSphere(2, 700);
-    final var heart = ParticleForms.heart(3.5, 100);
+    final var sphere = ParticleShapes.hollowSphere(2, 700);
+    final var heart = ParticleShapes.heart(3.5, 100);
 
     final var startLoc = player.getLocation().add(0, 1, 0);
     final var endLoc = startLoc.clone().add(0, 1, 0);

@@ -3,6 +3,7 @@ package fr.dreamin.dreamapi.core.recipe.ui.fake;
 import fr.dreamin.dreamapi.api.recipe.model.CustomRecipe;
 import fr.dreamin.dreamapi.api.recipe.model.IngredientDefinition;
 import fr.dreamin.dreamapi.api.gui.model.GuiInterface;
+import fr.dreamin.dreamapi.core.gui.adapter.GuiItemAdapter;
 import fr.dreamin.dreamapi.core.item.builder.ItemBuilder;
 import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.Component;
@@ -77,9 +78,9 @@ public final class ShapelessFakeGUI extends GuiInterface {
 
   private xyz.xenondevs.invui.item.ItemBuilder item(ItemStack st) {
     if (st == null)
-      return new ItemBuilder(Material.AIR).toGuiItem();
+      return GuiItemAdapter.toGuiItem(new ItemBuilder(Material.AIR));
 
-    return new ItemBuilder(st).toGuiItem();
+    return GuiItemAdapter.toGuiItem(st);
   }
 
 }

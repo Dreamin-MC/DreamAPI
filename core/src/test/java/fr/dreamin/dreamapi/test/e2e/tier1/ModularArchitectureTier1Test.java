@@ -200,6 +200,17 @@ public class ModularArchitectureTier1Test {
         || content.contains("project.name != 'example-plugin'"),
         "example-plugin should be excluded from Maven publication in root build.gradle");
     }
+
+    @Test
+    @DisplayName("TC-T2-MS-07: item does not depend on InvUI (InvUI decoupling)")
+    void testItemDoesNotDependOnInvUi() throws IOException {
+      final var itemBuild = PROJECT_ROOT.resolve("item/build.gradle");
+      if (Files.exists(itemBuild)) {
+        final var content = Files.readString(itemBuild);
+        assertFalse(content.contains("invui"),
+          "item module must not depend on InvUI");
+      }
+    }
   }
 
   // Dependency graph helper

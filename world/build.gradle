@@ -1,5 +1,6 @@
-description = "DreamAPI World & Dynamic Game Instance Module"
+description = "DreamAPI Dynamic World Management Module"
 
 dependencies {
   api project(":core")
+  api("com.flowpowered:flow-nbt:$flowNbtVersion")
 }

@@ -3,6 +3,7 @@ package fr.dreamin.dreamapi.core.gui.item;
 import fr.dreamin.dreamapi.api.DreamAPI;
 import fr.dreamin.dreamapi.api.gui.model.GuiInterface;
 import fr.dreamin.dreamapi.api.gui.service.GuiService;
+import fr.dreamin.dreamapi.core.gui.adapter.GuiItemAdapter;
 import fr.dreamin.dreamapi.core.item.builder.ItemBuilder;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -53,12 +54,12 @@ public final class GuiItems {
     return BoundItem.pagedBuilder()
       .setItemProvider((player, gui) -> {
         if (gui.getPage() < gui.getPageCount() - 1)
-          return new ItemBuilder(Material.ARROW).setName(
+          return GuiItemAdapter.toGuiItem(new ItemBuilder(Material.ARROW).setName(
             translationKey != null
             ? Component.translatable(translationKey)
             : Component.text("Suivant")
-          ).toGuiItem();
-        return new ItemBuilder(material).setHideToolType(material != Material.AIR && hideToolTip).toGuiItem();
+          ));
+        return GuiItemAdapter.toGuiItem(new ItemBuilder(material).setHideToolType(material != Material.AIR && hideToolTip));
       })
       .addClickHandler((item, gui, click) -> gui.setPage(gui.getPage() + 1));
   }
@@ -67,10 +68,9 @@ public final class GuiItems {
     return BoundItem.pagedBuilder()
       .setItemProvider((player, gui) -> {
         if (gui.getPage() < gui.getPageCount() - 1)
-          return new ItemBuilder(Material.ARROW)
-            .setName(Component.text("Suivant"))
-            .toGuiItem();
-        return new ItemBuilder(itemStack).toGuiItem();
+          return GuiItemAdapter.toGuiItem(new ItemBuilder(Material.ARROW)
+            .setName(Component.text("Suivant")));
+        return GuiItemAdapter.toGuiItem(itemStack);
       })
       .addClickHandler((item, gui, click) -> gui.setPage(gui.getPage() + 1));
   }
@@ -111,12 +111,12 @@ public final class GuiItems {
     return BoundItem.pagedBuilder()
       .setItemProvider((player, gui) -> {
         if (gui.getPage() > 0)
-          return new ItemBuilder(Material.ARROW).setName(
+          return GuiItemAdapter.toGuiItem(new ItemBuilder(Material.ARROW).setName(
             translationKey != null
               ? Component.translatable(translationKey)
               : Component.text("Suivant")
-          ).toGuiItem();
-        return new ItemBuilder(material).setHideToolType(material != Material.AIR && hideToolTip).toGuiItem();
+          ));
+        return GuiItemAdapter.toGuiItem(new ItemBuilder(material).setHideToolType(material != Material.AIR && hideToolTip));
       })
       .addClickHandler((item, gui, click) -> gui.setPage(gui.getPage() - 1));
   }
@@ -125,10 +125,9 @@ public final class GuiItems {
     return BoundItem.pagedBuilder()
       .setItemProvider((player, gui) -> {
         if (gui.getPage() > 0)
-          return new ItemBuilder(Material.ARROW)
-            .setName(Component.text("Suivant"))
-            .toGuiItem();
-        return new ItemBuilder(itemStack).toGuiItem();
+          return GuiItemAdapter.toGuiItem(new ItemBuilder(Material.ARROW)
+            .setName(Component.text("Suivant")));
+        return GuiItemAdapter.toGuiItem(itemStack);
       })
       .addClickHandler((item, gui, click) -> gui.setPage(gui.getPage() - 1));
   }
@@ -171,21 +170,20 @@ public final class GuiItems {
 
   public static BoundItem.Builder BACK(final @NotNull GuiInterface backGUI, final @NotNull Material material, final @Nullable String translationKey, final boolean hideToolTip) {
     return BoundItem.builder()
-      .setItemProvider((player, gui) -> new ItemBuilder(material)
+      .setItemProvider((player, gui) -> GuiItemAdapter.toGuiItem(new ItemBuilder(material)
         .setName(
           translationKey != null
             ? Component.translatable(translationKey)
             : Component.text("Retour en arrière")
         )
-        .setHideToolType(material != Material.AIR && hideToolTip)
-        .toGuiItem())
+        .setHideToolType(material != Material.AIR && hideToolTip)))
       .addClickHandler((item, gui, click) -> backGUI.open(click.player()));
 
   }
 
   public static BoundItem.Builder BACK(final @NotNull GuiInterface backGUI, final @NotNull ItemStack itemStack) {
     return BoundItem.builder()
-      .setItemProvider((player, gui) -> new ItemBuilder(itemStack).toGuiItem())
+      .setItemProvider((player, gui) -> GuiItemAdapter.toGuiItem(itemStack))
       .addClickHandler((item, gui, click) -> backGUI.open(click.player()));
   }
 
@@ -239,14 +237,13 @@ public final class GuiItems {
 
   public static BoundItem.Builder BACK(final @NotNull UUID playerId, final @NotNull Material material, final @Nullable String translationKey, final boolean hideToolTip) {
     return BoundItem.builder()
-      .setItemProvider((player, gui) -> new ItemBuilder(material)
+      .setItemProvider((player, gui) -> GuiItemAdapter.toGuiItem(new ItemBuilder(material)
         .setName(
           translationKey != null
             ? Component.translatable(translationKey)
             : Component.text("Retour en arrière")
         )
-        .setHideToolType(material != Material.AIR && hideToolTip)
-        .toGuiItem())
+        .setHideToolType(material != Material.AIR && hideToolTip)))
       .addClickHandler((item, gui, click) -> {
         final var target = Bukkit.getPlayer(playerId);
         if (target == null) return;
@@ -259,7 +256,7 @@ public final class GuiItems {
 
   public static BoundItem.Builder BACK(final @NotNull UUID playerId, final @NotNull ItemStack itemStack) {
     return BoundItem.builder()
-      .setItemProvider((player, gui) -> new ItemBuilder(itemStack).toGuiItem())
+      .setItemProvider((player, gui) -> GuiItemAdapter.toGuiItem(itemStack))
       .addClickHandler((item, gui, click) -> {
         final var target = Bukkit.getPlayer(playerId);
         if (target == null) return;

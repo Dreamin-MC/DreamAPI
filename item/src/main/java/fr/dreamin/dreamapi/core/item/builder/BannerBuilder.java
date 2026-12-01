@@ -69,7 +69,9 @@ public final class BannerBuilder extends ItemBuilder {
   }
 
   @Override
-  public xyz.xenondevs.invui.item.ItemBuilder toGuiItem() {
-    return new xyz.xenondevs.invui.item.ItemBuilder(build());
+  public ItemStack buildDirect() {
+    final var meta = (BannerMeta) getItemMeta();
+    meta.setPatterns(patterns);
+    return super.buildDirect();
   }
 }

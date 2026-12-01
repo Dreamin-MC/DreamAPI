@@ -1,6 +1,7 @@
 package fr.dreamin.dreamapi.api.worldborder.model;
 
 import fr.dreamin.dreamapi.api.nms.packet.PacketReflection;
+import fr.dreamin.dreamapi.core.worldborder.packet.WorldBorderPacketBuilder;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
@@ -57,7 +58,7 @@ public class WorldBorder extends AbstractWorldBorder {
     @Override
     public void send(@NotNull Player player, @NotNull WorldBorderAction worldBorderAction) {
         try {
-            final var packet = PacketReflection.createWorldBorderPacket(handle, worldBorderAction);
+            final var packet = WorldBorderPacketBuilder.createPacket(handle, worldBorderAction);
             PacketReflection.sendPacket(player, packet);
         } catch (ReflectiveOperationException e) {
             throw new RuntimeException("Failed to send world border packet", e);

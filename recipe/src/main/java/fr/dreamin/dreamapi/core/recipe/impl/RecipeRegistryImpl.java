@@ -8,12 +8,12 @@ import org.bukkit.Keyed;
 import org.bukkit.NamespacedKey;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class RecipeRegistryImpl implements RecipeRegistry {
 
-  private final Map<String, NamespacedKey> registered = new HashMap<>();
+  private final Map<String, NamespacedKey> registered = new ConcurrentHashMap<>();
 
   @Override
   public void injectIntoServer(@NotNull CustomRecipe recipe) {

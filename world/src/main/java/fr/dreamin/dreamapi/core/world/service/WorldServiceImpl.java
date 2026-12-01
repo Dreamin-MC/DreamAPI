@@ -5,9 +5,11 @@ import fr.dreamin.dreamapi.api.services.DreamAutoService;
 import fr.dreamin.dreamapi.api.services.DreamService;
 import fr.dreamin.dreamapi.api.world.model.WorldDefinition;
 import fr.dreamin.dreamapi.api.world.service.WorldService;
+import net.kyori.adventure.util.TriState;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
+import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -43,7 +45,10 @@ public final class WorldServiceImpl implements WorldService, DreamService {
       return;
     }
 
-    unloadWorld(worldLabel);
+    if (!unloadWorld(worldLabel)) {
+      if (callback != null) callback.accept(null);
+      return;
+    }
 
     Bukkit.getScheduler().runTaskAsynchronously(DreamAPI.getAPI().plugin(), () -> {
       try {
@@ -57,7 +62,6 @@ public final class WorldServiceImpl implements WorldService, DreamService {
 
       loadWorldAsync(worldLabel, callback);
     });
-
   }
 
   @Override
@@ -71,7 +75,14 @@ public final class WorldServiceImpl implements WorldService, DreamService {
       return;
     }
 
-    unloadWorld(cloneWorldLabel);
+    final var sourceWorld = Bukkit.getWorld(sourceWorldLabel);
+    if (sourceWorld != null)
+      sourceWorld.save();
+
+    if (!unloadWorld(cloneWorldLabel)) {
+      if (callback != null) callback.accept(null);
+      return;
+    }
 
     Bukkit.getScheduler().runTaskAsynchronously(DreamAPI.getAPI().plugin(), () -> {
       try {
@@ -89,7 +100,8 @@ public final class WorldServiceImpl implements WorldService, DreamService {
 
   @Override
   public void deleteWorld(@NotNull String worldLabel, @Nullable Runnable callback) {
-    unloadWorld(worldLabel);
+    if (!unloadWorld(worldLabel))
+      return;
     final var worldPath = worldContainer.resolve(worldLabel);
 
     Bukkit.getScheduler().runTaskAsynchronously(DreamAPI.getAPI().plugin(), () -> {
@@ -109,7 +121,7 @@ public final class WorldServiceImpl implements WorldService, DreamService {
   public void markTemporary(@NotNull String worldLabel, @NotNull Duration duration) {
     cancelAutoDelete(worldLabel);
 
-    BukkitRunnable task = new BukkitRunnable() {
+    final var task = new BukkitRunnable() {
       @Override
       public void run() {
         deleteWorld(worldLabel, () ->
@@ -149,7 +161,10 @@ public final class WorldServiceImpl implements WorldService, DreamService {
 
   @Override
   public void createWorld(@NotNull WorldDefinition definition, @Nullable Consumer<World> callback) {
-    unloadWorld(definition.getLabel());
+    if (!unloadWorld(definition.getLabel())) {
+      if (callback != null) callback.accept(null);
+      return;
+    }
 
     Bukkit.getScheduler().runTaskAsynchronously(DreamAPI.getAPI().plugin(), () -> {
       try {
@@ -170,8 +185,6 @@ public final class WorldServiceImpl implements WorldService, DreamService {
         if (definition.getCustomGenerationName() != null && !definition.getCustomGenerationName().isBlank())
           creator.generator(definition.getCustomGenerationName());
 
-        // TODO: implement logic for biomeProvider
-
         loadWorldAsync(creator, callback);
       } catch (Exception e) {
         logError("Failed to create world '%s': %s", definition.getLabel(), e.getMessage());
@@ -184,43 +197,74 @@ public final class WorldServiceImpl implements WorldService, DreamService {
   // ----------------------- PRIVATE METHODS -----------------------
   // ###############################################################
 
-  private void unloadWorld(String worldLabel) {
+  private boolean unloadWorld(final @NotNull String worldLabel) {
     final var world = Bukkit.getWorld(worldLabel);
-    if (world != null) {
-      if (Bukkit.unloadWorld(world, false))
-        logInfo("World '%s' unloaded.", worldLabel);
-      else
-        logError("Failed to unload world '%s'.", worldLabel);
+    if (world == null) return true;
+
+    evacuateWorld(world);
+
+    for (final var entity : world.getEntities())
+      if (!(entity instanceof Player))
+        entity.remove();
+
+    final var unloaded = Bukkit.unloadWorld(world, false);
+    if (unloaded) logInfo("World '%s' unloaded.", worldLabel);
+    else logError("Failed to unload world '%s'.", worldLabel);
+    return unloaded;
+  }
+
+  private void evacuateWorld(final @NotNull World world) {
+    final var players = world.getPlayers();
+    if (players.isEmpty()) return;
+
+    final var fallbackWorld = Bukkit.getWorlds().stream()
+      .filter(w -> !w.equals(world))
+      .findFirst()
+      .orElse(null);
+
+    if (fallbackWorld == null) {
+      logError("Cannot evacuate players from '%s': no alternative world available on the server!", world.getName());
+      return;
+    }
+
+    final var safeSpawn = fallbackWorld.getSpawnLocation();
+    for (final var player : players) {
+      player.teleport(safeSpawn);
+      logInfo("Evacuated player '%s' from world '%s' to '%s'.", player.getName(), world.getName(), fallbackWorld.getName());
     }
   }
 
-  private void loadWorldAsync(@NotNull String worldLabel, @Nullable Consumer<World> callback) {
-    new BukkitRunnable() {
-      @Override
-      public void run() {
-        final var world = WorldCreator.name(worldLabel).createWorld();
-        if (world == null) logError("World '%s' failed to load.", worldLabel);
-        else logInfo("World '%s' loaded successfully.", worldLabel);
-        if (callback != null) callback.accept(world);
+  private void loadWorldAsync(final @NotNull WorldCreator creator, final @Nullable Consumer<World> callback) {
+    creator.keepSpawnLoaded(TriState.FALSE);
+    Bukkit.getScheduler().runTask(DreamAPI.getAPI().plugin(), () -> {
+      final var world = creator.createWorld();
+      if (world == null) {
+        logError("World '%s' failed to load.", creator.name());
+        if (callback != null) callback.accept(null);
+        return;
       }
-    }.runTask(DreamAPI.getAPI().plugin());
+      world.setKeepSpawnInMemory(false);
+      logInfo("World '%s' created. Loading spawn chunk asynchronously...", creator.name());
+      world.getChunkAtAsync(world.getSpawnLocation()).thenAccept(chunk -> {
+        logInfo("Spawn chunk for world '%s' loaded successfully.", world.getName());
+        if (callback != null)
+          Bukkit.getScheduler().runTask(DreamAPI.getAPI().plugin(), () -> callback.accept(world));
+      }).exceptionally(ex -> {
+        logError("Failed to load spawn chunk for world '%s': %s", world.getName(), ex.getMessage());
+        if (callback != null)
+          Bukkit.getScheduler().runTask(DreamAPI.getAPI().plugin(), () -> callback.accept(world));
+        return null;
+      });
+    });
   }
 
-  private void loadWorldAsync(@NotNull WorldCreator creator, @Nullable Consumer<World> callback) {
-    new BukkitRunnable() {
-      @Override
-      public void run() {
-        final var world = creator.createWorld();
-        if (world == null) logError("World '%s' failed to load.", creator.name());
-        else logInfo("World '%s' loaded successfully.", creator.name());
-        if (callback != null) callback.accept(world);
-      }
-    }.runTask(DreamAPI.getAPI().plugin());
+  private void loadWorldAsync(final @NotNull String worldLabel, final @Nullable Consumer<World> callback) {
+    loadWorldAsync(WorldCreator.name(worldLabel), callback);
   }
 
   private void deleteDirectory(@NotNull Path path) throws IOException {
     if (!Files.exists(path)) return;
-    try (var walk = Files.walk(path)) {
+    try (final var walk = Files.walk(path)) {
       walk.sorted(Comparator.reverseOrder())
         .forEach(p -> {
           try { Files.deleteIfExists(p); }
@@ -231,7 +275,7 @@ public final class WorldServiceImpl implements WorldService, DreamService {
 
   private void copyDirectory(@NotNull Path src, @NotNull Path dest) throws IOException {
     Files.createDirectories(dest);
-    try (var stream = Files.walk(src)) {
+    try (final var stream = Files.walk(src)) {
       stream.forEach(source -> {
         final var target = dest.resolve(src.relativize(source));
         try {
